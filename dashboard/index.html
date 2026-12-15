@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070b14">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="OpenCCA">
+  <title>OpenCCA - Overview</title>
+  <link rel="manifest" href="manifest.json" crossorigin="use-credentials">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="style.css?v=b062e8cc">
+  <script src="lang.js?v=05a4ef86"></script>
+</head>
+<body data-page="solar">
+
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="60 60 392 392" aria-hidden="true">
+        <circle cx="256" cy="256" r="166" fill="none" stroke="#ffb300" stroke-width="54" stroke-linecap="round" stroke-dasharray="842 201" transform="rotate(-8 256 256)"/>
+        <g fill="#00e676"><rect x="167" y="167" width="82" height="82" rx="20"/><rect x="263" y="167" width="82" height="82" rx="20"/><rect x="167" y="263" width="82" height="82" rx="20"/><rect x="263" y="263" width="82" height="82" rx="20"/></g>
+        <circle cx="378" cy="143" r="31" fill="#00e676"/>
+      </svg>
+      <span><span class="brand-open">Open</span>CCA</span>
+    </div>
+    <span class="spacer"></span>
+    <select id="langSel" class="lang-sel" aria-label="Language"></select>
+    <span class="live" id="live" role="status"><i></i><span id="liveText">Connecting</span></span>
+  </header>
+
+
+  <main class="page solar">
+
+    <div class="col">
+      <!-- HERO ---------------------------------------------------------- -->
+      <section class="card hero" aria-label="Current production">
+        <span class="status-pill" id="statusPill">Loading</span>
+
+        <div class="gauge">
+          <svg viewBox="0 0 200 112" aria-hidden="true">
+            <defs>
+              <linearGradient id="gaugeGrad" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#ff7a18"/>
+                <stop offset=".55" stop-color="#ffb300"/>
+                <stop offset="1" stop-color="#00e676"/>
+              </linearGradient>
+            </defs>
+            <path class="gauge-track" d="M16 104 A84 84 0 0 1 184 104"/>
+            <path class="gauge-value" id="gaugeArc" pathLength="100" d="M16 104 A84 84 0 0 1 184 104"/>
+          </svg>
+          <div class="gauge-read">
+            <span class="label" data-i18n="power_now">Power now</span>
+            <span class="big"><b id="totalPower">--</b><span id="totalUnit">W</span></span>
+          </div>
+        </div>
+
+        <p class="hero-sub" id="heroSub">&nbsp;</p>
+      </section>
+
+      <!-- STATS --------------------------------------------------------- -->
+      <section class="stats" aria-label="Summary">
+        <div class="stat">
+          <div class="k" data-i18n="today">Today</div>
+          <div class="v"><span id="statToday">--</span><small>kWh</small></div>
+          <div class="s" id="statTodaySub">&nbsp;</div>
+        </div>
+        <div class="stat">
+          <div class="k" data-i18n="panels">Panels</div>
+          <div class="v"><span id="statActive">--</span><small id="statActiveOf"></small></div>
+          <div class="s" id="statActiveSub">&nbsp;</div>
+        </div>
+        <div class="stat">
+          <div class="k" data-i18n="best_panel">Best panel</div>
+          <div class="v"><span id="statBest">--</span><small>W</small></div>
+          <div class="s" id="statBestSub">&nbsp;</div>
+        </div>
+        <div class="stat">
+          <div class="k" data-i18n="avg_temp">Avg temp</div>
+          <div class="v"><span id="statTemp">--</span><small>&deg;C</small></div>
+          <div class="s" id="statTempSub">&nbsp;</div>
+        </div>
+      </section>
+
+      <!-- SUNRISE/SUNSET ------------------------------------------------ -->
+      <div class="sun-row" id="sunRow" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="sun-icon rise">
+          <path d="M12 3v3M5.6 5.6l2.1 2.1M3 12h3M5.6 18.4l2.1-2.1M12 15a4 4 0 0 0 0-8"/>
+          <path d="M9 18h6"/>
+        </svg>
+        <span id="statSunrise">--</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="sun-icon set">
+          <path d="M12 21v-3M18.4 18.4l-2.1-2.1M21 12h-3M18.4 5.6l-2.1 2.1M12 9a4 4 0 0 1 0 8"/>
+          <path d="M9 6h6"/>
+        </svg>
+        <span id="statSunset">--</span>
+      </div>
+
+      <!-- INSIGHT ------------------------------------------------------- -->
+      <div class="insight" id="insight" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.1"/>
+        </svg>
+        <span id="insightText"></span>
+      </div>
+    </div>
+
+    <div class="col">
+      <!-- ENERGY FLOW ------------------------------------------------------- -->
+      <section class="card" id="flowCard" hidden aria-label="Energy flow">
+        <div class="card-head"><h2 data-i18n="energy_flow">Energy Flow</h2></div>
+        <svg class="flow-svg" viewBox="0 0 360 384" role="img" aria-label="Live energy flow between solar, grid, home and battery">
+          <defs>
+            <!-- soft aura behind the junction -->
+            <radialGradient id="fAura" cx="50%" cy="50%" r="50%">
+              <stop offset="0" stop-color="#fff" stop-opacity=".055"/>
+              <stop offset=".55" stop-color="#fff" stop-opacity=".018"/>
+              <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+            </radialGradient>
+            <!-- top-left light on every node disc -->
+            <radialGradient id="fSheen" cx="35%" cy="22%" r="80%">
+              <stop offset="0" stop-color="#fff" stop-opacity=".16"/>
+              <stop offset=".5" stop-color="#fff" stop-opacity=".03"/>
+              <stop offset="1" stop-color="#000" stop-opacity=".18"/>
+            </radialGradient>
+            <!-- one gradient per line; stop colours/opacities are set by setFlowLine() -->
+            <linearGradient id="fLineSolarGrad" gradientUnits="userSpaceOnUse" x1="180" y1="122" x2="180" y2="180">
+              <stop offset="0" stop-color="#ffb300"/><stop offset="1" stop-color="#ffb300" stop-opacity=".3"/>
+            </linearGradient>
+            <linearGradient id="fLineHomeGrad" gradientUnits="userSpaceOnUse" x1="196" y1="196" x2="274" y2="196">
+              <stop offset="0" stop-color="#e9edf7"/><stop offset="1" stop-color="#e9edf7" stop-opacity=".3"/>
+            </linearGradient>
+            <linearGradient id="fLineGridGrad" gradientUnits="userSpaceOnUse" x1="86" y1="196" x2="164" y2="196">
+              <stop offset="0" stop-color="#448aff"/><stop offset="1" stop-color="#448aff" stop-opacity=".3"/>
+            </linearGradient>
+            <linearGradient id="fLineBatGrad" gradientUnits="userSpaceOnUse" x1="180" y1="212" x2="180" y2="270">
+              <stop offset="0" stop-color="#00e676"/><stop offset="1" stop-color="#00e676" stop-opacity=".3"/>
+            </linearGradient>
+          </defs>
+
+          <circle class="flow-aura" cx="180" cy="196" r="150" fill="url(#fAura)"/>
+
+          <!-- tracks (barely visible rails) -->
+          <path class="flow-track" id="fTrackSolar" d="M180,122 Q190,152 180,180"/>
+          <path class="flow-track" id="fTrackHome" d="M196,196 Q235,206 274,196"/>
+          <path class="flow-track" id="fTrackGrid" d="M86,196 Q125,186 164,196"/>
+          <path class="flow-track" id="fTrackBat" d="M180,212 Q170,240 180,270"/>
+
+          <!-- animated flow lines: soft beam + travelling particles -->
+          <g class="flow-line" id="fLineSolar" stroke="url(#fLineSolarGrad)">
+            <path class="flow-beam" d="M180,122 Q190,152 180,180"/>
+            <path class="flow-dots" d="M180,122 Q190,152 180,180"/>
+          </g>
+          <g class="flow-line" id="fLineHome" stroke="url(#fLineHomeGrad)">
+            <path class="flow-beam" d="M196,196 Q235,206 274,196"/>
+            <path class="flow-dots" d="M196,196 Q235,206 274,196"/>
+          </g>
+          <g class="flow-line" id="fLineGrid" stroke="url(#fLineGridGrad)">
+            <path class="flow-beam" d="M86,196 Q125,186 164,196"/>
+            <path class="flow-dots" d="M86,196 Q125,186 164,196"/>
+          </g>
+          <g class="flow-line" id="fLineBat" stroke="url(#fLineBatGrad)">
+            <path class="flow-beam" d="M180,212 Q170,240 180,270"/>
+            <path class="flow-dots" d="M180,212 Q170,240 180,270"/>
+          </g>
+
+          <!-- center hub -->
+          <g class="flow-hub">
+            <circle class="hub-orbit" cx="180" cy="196" r="15"/>
+            <circle class="hub-ring"  cx="180" cy="196" r="9.5"/>
+            <circle class="hub-core"  cx="180" cy="196" r="3.5"/>
+          </g>
+
+          <!-- Solar node (labels above, so the downward line stays clear) -->
+          <g class="flow-node fn-solar">
+            <circle class="fn-ring"  cx="180" cy="90" r="30" style="transform-origin:180px 90px"/>
+            <circle class="fn-base"  cx="180" cy="90" r="30"/>
+            <circle class="fn-disc"  cx="180" cy="90" r="30"/>
+            <circle class="fn-sheen" cx="180" cy="90" r="29" fill="url(#fSheen)"/>
+            <g class="fn-icon" transform="translate(180 90)">
+              <circle class="fn-icon-fill" r="6.2"/>
+              <line y1="-10.8" y2="-14.6"/>
+              <line y1="-10.8" y2="-14.6" transform="rotate(45)"/>
+              <line y1="-10.8" y2="-14.6" transform="rotate(90)"/>
+              <line y1="-10.8" y2="-14.6" transform="rotate(135)"/>
+              <line y1="-10.8" y2="-14.6" transform="rotate(180)"/>
+              <line y1="-10.8" y2="-14.6" transform="rotate(225)"/>
+              <line y1="-10.8" y2="-14.6" transform="rotate(270)"/>
+              <line y1="-10.8" y2="-14.6" transform="rotate(315)"/>
+            </g>
+            <text class="flow-val" id="fSolarV" x="180" y="24" text-anchor="middle">--</text>
+            <text class="flow-sub" id="fSolarS" x="180" y="42" text-anchor="middle">Solar</text>
+          </g>
+
+          <!-- Home node -->
+          <g class="flow-node fn-home">
+            <circle class="fn-ring"  cx="306" cy="196" r="30" style="transform-origin:306px 196px"/>
+            <circle class="fn-base"  cx="306" cy="196" r="30"/>
+            <circle class="fn-disc"  cx="306" cy="196" r="30"/>
+            <circle class="fn-sheen" cx="306" cy="196" r="29" fill="url(#fSheen)"/>
+            <g class="fn-icon" transform="translate(306 196)">
+              <path d="M-13.5,-1.5 L0,-13 L13.5,-1.5"/>
+              <path d="M-9.5,-4 V11.5 H9.5 V-4"/>
+              <path class="fn-icon-fill" d="M-3.2,11.5 V3.5 H3.2 V11.5"/>
+            </g>
+            <text class="flow-val" id="fHomeV" x="306" y="252" text-anchor="middle">--</text>
+            <text class="flow-sub" id="fHomeS" x="306" y="270" text-anchor="middle">Home</text>
+          </g>
+
+          <!-- Grid node (transmission pylon) -->
+          <g class="flow-node fn-grid">
+            <circle class="fn-ring"  cx="54" cy="196" r="30" style="transform-origin:54px 196px"/>
+            <circle class="fn-base"  cx="54" cy="196" r="30"/>
+            <circle class="fn-disc"  cx="54" cy="196" r="30"/>
+            <circle class="fn-sheen" cx="54" cy="196" r="29" fill="url(#fSheen)"/>
+            <g class="fn-icon" transform="translate(54 196)">
+              <path d="M-6,13.5 L-2,-13.5 H2 L6,13.5"/>
+              <path d="M-11.5,-7 H11.5 M-8.5,-0.5 H8.5"/>
+              <path d="M-11.5,-7 V-4 M11.5,-7 V-4 M-8.5,-0.5 V2.5 M8.5,-0.5 V2.5"/>
+              <path d="M-4.5,4 L5.4,9.5 M4.5,4 L-5.4,9.5"/>
+            </g>
+            <text class="flow-val" id="fGridV" x="54" y="252" text-anchor="middle">--</text>
+            <text class="flow-sub" id="fGridS" x="54" y="270" text-anchor="middle">Grid</text>
+          </g>
+
+          <!-- Battery node (fill gauge driven by SoC) -->
+          <g class="flow-node fn-bat">
+            <circle class="fn-ring"  cx="180" cy="302" r="30" style="transform-origin:180px 302px"/>
+            <circle class="fn-base"  cx="180" cy="302" r="30"/>
+            <circle class="fn-disc"  cx="180" cy="302" r="30"/>
+            <circle class="fn-sheen" cx="180" cy="302" r="29" fill="url(#fSheen)"/>
+            <g class="fn-icon" transform="translate(180 302)">
+              <rect class="fn-icon-solid" x="-3.5" y="-15" width="7" height="3.2" rx="1.2"/>
+              <rect x="-8.5" y="-11.5" width="17" height="25" rx="4"/>
+              <rect class="fn-bat-fill" id="fBatFill" x="-5.5" y="9.5" width="11" height="1" rx="1.6"/>
+            </g>
+            <text class="flow-val" id="fBatV" x="180" y="358" text-anchor="middle">--</text>
+            <text class="flow-sub" id="fBatS" x="180" y="376" text-anchor="middle">Battery</text>
+          </g>
+        </svg>
+      </section>
+
+      <!-- SYSTEM OVERVIEW -------------------------------------------------- -->
+      <section class="card" id="sysCard" hidden aria-label="System overview">
+        <div class="card-head"><h2 data-i18n="system">System</h2><span class="meta" id="sysTs"></span></div>
+        <div class="stats sys-stats">
+          <div class="stat">
+            <div class="k" data-i18n="consumption">Consumption</div>
+            <div class="v"><span id="sysConsW">--</span><small>W</small></div>
+            <div class="s" id="sysConsSub">&nbsp;</div>
+          </div>
+          <div class="stat">
+            <div class="k" data-i18n="battery">Battery</div>
+            <div class="v"><span id="sysBatSoc">--</span><small>%</small></div>
+            <div class="s" id="sysBatSub">&nbsp;</div>
+          </div>
+          <div class="stat">
+            <div class="k" data-i18n="grid">Grid</div>
+            <div class="v"><span id="sysGridW">--</span><small>W</small></div>
+            <div class="s" id="sysGridSub">&nbsp;</div>
+          </div>
+          <div class="stat">
+            <div class="k" data-i18n="pv_strings">PV Strings</div>
+            <div class="v"><span id="sysPvW">--</span><small>W</small></div>
+            <div class="s" id="sysPvSub">&nbsp;</div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 7-DAY PRODUCTION ------------------------------------------------- -->
+    <section class="card span-2" aria-label="Production, last 7 days">
+      <div class="card-head">
+        <h2 data-i18n="last_7_days">Last 7 days</h2>
+        <span class="meta"><span data-i18n="total">Total</span> <b id="weekTotal">--</b> &middot; <span data-i18n="avg">Avg</span> <b id="weekAvg">--</b></span>
+      </div>
+      <div class="chart-box" id="weekBox"><canvas id="weekChart"></canvas></div>
+      <p class="chart-note" id="weekNote" hidden></p>
+    </section>
+
+  </main>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <!-- APP NAV ------------------------------------------------------------ -->
+  <nav class="tabbar" aria-label="Main">
+    <a href="index.html" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>
+      </svg>
+      <span data-i18n="overview">Overview</span>
+    </a>
+    <a href="panels.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3.5" y="4" width="7.5" height="7" rx="1.2"/><rect x="13" y="4" width="7.5" height="7" rx="1.2"/><rect x="3.5" y="13" width="7.5" height="7" rx="1.2"/><rect x="13" y="13" width="7.5" height="7" rx="1.2"/>
+      </svg>
+      <span data-i18n="panels">Panels</span>
+    </a>
+    <a href="trend.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 20h18"/><path d="M4 16l4.5-5 4 3 7-8"/><path d="M15.5 6h4v4"/>
+      </svg>
+      <span data-i18n="trend">Trend</span>
+    </a>
+    <a href="diagnostics.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 12h4l2.5-7 5 14 2.5-7h4"/>
+      </svg>
+      <span data-i18n="diagnostics">Diagnostics</span>
+    </a>
+    <a href="advanced.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>
+      </svg>
+      <span data-i18n="advanced">Advanced</span>
+    </a>
+    <a href="addons.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>
+      </svg>
+      <span data-i18n="addons">Add-ons</span>
+    </a>
+    <a href="update.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/><path d="M12 8v5l3 2"/>
+      </svg>
+      <span data-i18n="tab_update">Update</span>
+    </a>
+  </nav>
+
+  <script src="chart.min.js"></script>
+  <script src="app.js?v=10bf6a00"></script>
+</body>
+</html>

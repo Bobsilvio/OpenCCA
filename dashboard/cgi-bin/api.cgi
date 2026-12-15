@@ -1,0 +1,873 @@
+#!/bin/sh
+# OpenCCA — unified CGI API
+# Diagnostics, solar panel data, and device management actions.
+# Runs on CCA at /mnt/ffs/www/cgi-bin/opencca/api.cgi
+PATH=/usr/bin:/bin:/usr/sbin:/sbin:/mnt/ffs/bin:/mnt/ffs/mgmtu/bin
+LC_ALL=C
+export PATH LC_ALL
+umask 077
+set -f
+
+# Default credentials: the hashes of the public default password ($olar), shared with
+# the recovery page on port 8088. Password changes go through the same helper as that
+# page, so /etc and /mnt/ffs stay in step and a backup of the old files is kept.
+RECOVERY_DEFAULTS=/mnt/ffs/mgmtu/res/recovery-defaults.conf
+RECOVERY_APPLY=/mnt/ffs/sbin/cca_recovery_apply.sh
+
+default_hash() {
+    awk -F: -v k="$1" '$1 == k { print $2; exit }' "$RECOVERY_DEFAULTS" 2>/dev/null
+}
+
+# Succeeds when the crypt(3) hash $1 is a hash of the default password.
+is_default_password() {
+    _h=$1
+    case "$_h" in
+        '$1$'*) _m=md5 ;;
+        '$5$'*) _m=sha256 ;;
+        '$6$'*) _m=sha512 ;;
+        ?????????????) _m=des ;;
+        *) return 1 ;;
+    esac
+    if [ "$_m" = des ]; then
+        _s=$(printf '%s' "$_h" | cut -c1-2)
+    else
+        _s=$(printf '%s' "$_h" | cut -d'$' -f3)
+    fi
+    case "$_s" in ''|rounds=*) return 1 ;; esac
+    [ "$(cryptpw -m "$_m" -S "$_s" '$olar' 2>/dev/null)" = "$_h" ]
+}
+
+root_hash_now() { awk -F: '$1 == "root" { print $2; exit }' /etc/shadow 2>/dev/null; }
+web_hash_now() { sed -n 's#^/:Tigo:##p' /etc/httpd.conf 2>/dev/null | head -n 1; }
+
+json_ok() {
+    printf 'Content-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\n\r\n'
+}
+
+json_reply() {
+    printf 'Status: %s\r\nContent-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\n\r\n' "$1"
+    printf '{"ok":%s,"message":"%s"}\n' "$2" "$3"
+    exit 0
+}
+
+# --- GET requests ---
+case "$REQUEST_METHOD" in
+GET)
+    ACTION=$(printf '%s' "${QUERY_STRING:-}" | sed -n 's/.*view=\([a-z]*\).*/\1/p')
+    [ -z "$ACTION" ] && ACTION=$(printf '%s' "${QUERY_STRING:-}" | sed -n 's/.*action=\([a-z]*\).*/\1/p')
+
+    json_ok
+
+    case "$ACTION" in
+
+    status)
+        WORK=$(mktemp -d /tmp/opencca-diag.XXXXXX) || { printf '{"error":"tmpdir"}\n'; exit 1; }
+        trap "rm -rf '$WORK'" EXIT
+
+        FW=$(cat /mnt/ffs/mgmtu/res/version 2>/dev/null | sed -n 's/^export TIGO_BUILD=//p' | head -1 | tr -cd 'A-Za-z0-9._-')
+        SERIAL=$(head -1 /mnt/id/unit_id 2>/dev/null | tr -d '\r\n')
+        KERN=$(uname -r)
+        UP=$(awk '{d=int($1/86400);h=int(($1%86400)/3600);m=int(($1%3600)/60);if(d>0)printf "%dd %dh %dm",d,h,m;else if(h>0)printf "%dh %dm",h,m;else printf "%dm",m}' /proc/uptime)
+        CLOCK=$(date -u '+%Y-%m-%d %H:%M:%S UTC')
+
+        TEMP=$(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null)
+        [ -n "$TEMP" ] && TEMP=$((TEMP / 1000)) || TEMP=""
+
+        MEM_TOT=$(awk '/MemTotal/{printf "%.0f",$2/1024}' /proc/meminfo)
+        MEM_FREE=$(awk '/MemAvailable/{printf "%.0f",$2/1024}' /proc/meminfo 2>/dev/null)
+        [ -z "$MEM_FREE" ] && MEM_FREE=$(awk '/MemFree/{printf "%.0f",$2/1024}' /proc/meminfo)
+        MEM_USED=$((MEM_TOT - MEM_FREE))
+
+        FLASH_INFO=$(df /mnt/ffs 2>/dev/null | awk 'NR==2{printf "%.0f %.0f",$3/1024,$2/1024}')
+        FLASH_USED=$(echo "$FLASH_INFO" | awk '{print $1}')
+        FLASH_TOT=$(echo "$FLASH_INFO" | awk '{print $2}')
+
+        WLAN=$(ifconfig wlan0 2>/dev/null | grep 'inet addr' | awk -F: '{print $2}' | awk '{print $1}')
+        ETH=$(ifconfig eth0 2>/dev/null | grep 'inet addr' | awk -F: '{print $2}' | awk '{print $1}')
+        GW=$(route -n 2>/dev/null | awk '/^0.0.0.0/{print $2;exit}')
+        DNS=$(awk '/^nameserver/{print $2;exit}' /etc/resolv.conf 2>/dev/null)
+
+        ssh_pid=$(pidof dropbear 2>/dev/null)
+        telnet_pid=$(pidof telnetd 2>/dev/null)
+        bt_pid=$(pidof btserver 2>/dev/null)
+        mesh_pid=$(pidof meshdcd 2>/dev/null)
+        cloud_pid=$(pidof dcid 2>/dev/null)
+        web_pid=$(pidof httpd 2>/dev/null)
+        cron_pid=$(pidof crond 2>/dev/null)
+        PANEL_USER=$(head -n 1 /mnt/ffs/etc/opencca-auth 2>/dev/null | sed -n 's/^\([A-Za-z0-9._-]*\):.*/\1/p')
+        DEFAULT_ROOT=false; is_default_password "$(root_hash_now)" && DEFAULT_ROOT=true
+        DEFAULT_WEB=false; is_default_password "$(web_hash_now)" && DEFAULT_WEB=true
+
+        # Vendor OTA is blocked unless the dispatcher mode is explicitly "allow".
+        OTA_BLOCKED="true"
+        [ "$(sed -n 's/^MODE=//p' /mnt/ffs/etc/opencca-ota.conf 2>/dev/null | head -n 1)" = "allow" ] && OTA_BLOCKED="false"
+
+        SSH_BOOT="false"
+        grep -q 'START_SSH=y' /mnt/ffs/etc/system.conf 2>/dev/null && SSH_BOOT="true"
+
+        TELNET_BOOT="false"
+        grep -q '@reboot.*telnetd' /mnt/ffs/etc/crontabs/root 2>/dev/null && TELNET_BOOT="true"
+
+        AVGDIR="/mnt/ffs/data/daqs_avg"
+        TODAY=$(date '+%Y/%m/%d')
+        SUNRISE="" ; SUNSET=""
+        set +f
+        SUNDATA=$(awk -F',' -v today="$TODAY" '
+            FNR==1{next}
+            substr($1,1,10)==today{
+                t=substr($1,12,5)
+                if(rise=="")rise=t; set_=t
+            }
+            END{if(rise!="")printf "%s %s",rise,set_}
+        ' "$AVGDIR"/*.csv 2>/dev/null)
+        set -f
+        if [ -n "$SUNDATA" ]; then
+            SUNRISE=$(echo "$SUNDATA" | awk '{print $1}')
+            SUNSET=$(echo "$SUNDATA" | awk '{print $2}')
+        fi
+
+        cat <<EOF
+{"device":{"firmware":"$FW","serial":"$SERIAL","kernel":"$KERN","uptime":"$UP","clock":"$CLOCK","cpu_temp":"$TEMP","mem_used":"$MEM_USED","mem_total":"$MEM_TOT","flash_used":"$FLASH_USED","flash_total":"$FLASH_TOT"},"network":{"wlan0":"$WLAN","eth0":"$ETH","gateway":"$GW","dns":"$DNS"},"services":{"ssh":{"running":$([ -n "$ssh_pid" ] && echo true || echo false),"boot":$SSH_BOOT,"pid":"$ssh_pid"},"telnet":{"running":$([ -n "$telnet_pid" ] && echo true || echo false),"boot":$TELNET_BOOT,"pid":"$telnet_pid"},"bluetooth":{"running":$([ -n "$bt_pid" ] && echo true || echo false),"pid":"$bt_pid"},"mesh":{"running":$([ -n "$mesh_pid" ] && echo true || echo false),"pid":"$mesh_pid"},"cloud":{"running":$([ -n "$cloud_pid" ] && echo true || echo false),"pid":"$cloud_pid"},"web":{"running":$([ -n "$web_pid" ] && echo true || echo false),"pid":"$web_pid"},"cron":{"running":$([ -n "$cron_pid" ] && echo true || echo false),"pid":"$cron_pid"}},"opencca":{"ota_blocked":$OTA_BLOCKED,"panel_user":"$PANEL_USER","default_root":$DEFAULT_ROOT,"default_web":$DEFAULT_WEB,"version":"0.2"},"sun":{"rise":"$SUNRISE","set":"$SUNSET"}}
+EOF
+        ;;
+
+    panels)
+        DAQDIR="/mnt/ffs/data/daqs"
+        set +f
+        LATEST=$(ls "$DAQDIR"/daqs.*.csv 2>/dev/null | tail -1)
+        set -f
+        if [ -z "$LATEST" ]; then
+            printf '{"panels":[]}\n'
+        else
+            awk -F',' '
+            NR==1 {
+                for(i=1;i<=NF;i++) {
+                    h[i]=$i
+                    if($i ~ /_Pin$/) pin[++np]=i
+                    if($i ~ /_Vin$/) vin[$i]=i
+                    if($i ~ /_Vout$/) vout[$i]=i
+                    if($i ~ /_Temp$/) temp[$i]=i
+                    if($i ~ /_RSSI$/) rssi[$i]=i
+                    if($i ~ /_Iin$/) iin[$i]=i
+                    if($i ~ /_Pwm$/) pwm[$i]=i
+                    if($i ~ /_Status$/) sta[$i]=i
+                    if($i ~ /_Flags$/) flg[$i]=i
+                    if($i ~ /_BRSSI$/) brs[$i]=i
+                    if($i ~ /_ID$/) idn[$i]=i
+                    if($i ~ /_PLC RSSI$/) plc[$i]=i
+                }
+                next
+            }
+            END {
+                ts=$1; gsub(/\//,"-",ts); sub(/\.[0-9]*$/,"",ts)
+                printf "{\"timestamp\":\"%s\",\"panels\":[",ts
+                for(p=1;p<=np;p++) {
+                    pi=pin[p]
+                    name=h[pi]; sub(/_Pin$/,"",name); sub(/^LMU_/,"",name)
+                    base="LMU_" name
+                    vi=vin[base "_Vin"]+0
+                    vo=vout[base "_Vout"]+0
+                    ti=temp[base "_Temp"]+0
+                    ri=rssi[base "_RSSI"]+0
+                    ii=iin[base "_Iin"]+0
+                    pw=pwm[base "_Pwm"]+0
+                    st=sta[base "_Status"]+0
+                    fl=flg[base "_Flags"]+0
+                    br=brs[base "_BRSSI"]+0
+                    id=idn[base "_ID"]+0
+                    pl=plc[base "_PLC RSSI"]+0
+                    if(p>1) printf ","
+                    printf "{\"label\":\"%s\",\"power\":%s,\"vin\":%s,\"vout\":%s,\"temp\":%s,\"rssi\":%s,\"iin\":%s,\"pwm\":%s,\"status\":%s,\"flags\":%s,\"brssi\":%s,\"id\":%s,\"plcrssi\":%s}",name,$pi+0,$vi+0,$vo+0,$ti+0,$ri+0,$ii+0,$pw+0,$st+0,$fl+0,$br+0,$id+0,$pl+0
+                }
+                printf "]}\n"
+            }' "$LATEST"
+        fi
+        ;;
+
+    chart)
+        CACHE="/mnt/ffs/data/opencca/daily_wh.cache"
+        STALE=300
+        mkdir -p /mnt/ffs/data/opencca 2>/dev/null
+        REGEN=1
+        if [ -f "$CACHE" ]; then
+            AGE=$(( $(date +%s) - $(date -r "$CACHE" +%s 2>/dev/null || echo 0) ))
+            [ "$AGE" -lt "$STALE" ] && REGEN=0
+        fi
+        if [ "$REGEN" -eq 1 ]; then
+            set +f
+            awk -F',' '
+                FNR==1{split("",pci);npc=0;for(i=1;i<=NF;i++)if($i~/_Pin$/)pci[++npc]=i;next}
+                {d=substr($1,1,10);gsub(/\//,"-",d);t=0;for(p=1;p<=npc;p++){v=$(pci[p])+0;if(v>0)t+=v}day[d]+=t}
+                END{for(d in day)printf "%s %d\n",d,int(day[d]/60)}
+            ' /mnt/ffs/data/daqs_avg/*.csv 2>/dev/null > "$CACHE.tmp" && mv "$CACHE.tmp" "$CACHE"
+            set -f
+        fi
+        NOW=$(date +%s)
+        printf '{"labels":['
+        FIRST=1
+        for I in 6 5 4 3 2 1 0; do
+            DAY=$(date -d @$((NOW - I * 86400)) '+%Y-%m-%d')
+            [ $FIRST -eq 0 ] && printf ','
+            printf '"%s"' "$DAY"
+            FIRST=0
+        done
+        printf '],"values":['
+        FIRST=1
+        for I in 6 5 4 3 2 1 0; do
+            DAY=$(date -d @$((NOW - I * 86400)) '+%Y-%m-%d')
+            WH=$(grep "^$DAY " "$CACHE" 2>/dev/null | awk '{print $2}')
+            [ -z "$WH" ] && WH=0
+            [ $FIRST -eq 0 ] && printf ','
+            printf '%s' "$WH"
+            FIRST=0
+        done
+        printf '],"period":"Last 7 days"}\n'
+        ;;
+
+    services)
+        printf '{"services":['
+        SEP=""
+        for SVC in dropbear telnetd httpd crond ntpd meshdcd btserver dcid datasyncd; do
+            RUN="false"
+            pidof "$SVC" >/dev/null 2>&1 && RUN="true"
+            printf '%s{"name":"%s","running":%s}' "$SEP" "$SVC" "$RUN"
+            SEP=","
+        done
+        printf ']}\n'
+        ;;
+
+    topology)
+        TOPO_FILE="/mnt/ffs/data/topology.json"
+        if [ -f "$TOPO_FILE" ]; then
+            cat "$TOPO_FILE"
+        else
+            printf '{"panels":[]}\n'
+        fi
+        ;;
+
+    storage)
+        printf '{"mounts":['
+        SEP=""
+        for path in / /tmp /mnt/ffs /mnt/backup /mnt/config; do
+            info=$(df -k "$path" 2>/dev/null | awk 'NR==2{printf "{\"path\":\"%s\",\"total\":%d,\"used\":%d,\"free\":%d,\"percent\":\"%s\"}",$6,$2,$3,$4,$5}')
+            [ -n "$info" ] && { printf '%s%s' "$SEP" "$info"; SEP=","; }
+        done
+        printf ']}\n'
+        ;;
+
+    history)
+        AVGDIR="/mnt/ffs/data/daqs_avg"
+        DATE=$(printf '%s' "${QUERY_STRING:-}" | sed -n 's/.*date=\([0-9-]*\).*/\1/p')
+        TIME=$(printf '%s' "${QUERY_STRING:-}" | sed -n 's/.*time=\([0-9:]*\).*/\1/p')
+
+        if [ -z "$DATE" ]; then
+            set +f
+            DATES=$(awk -F',' 'FNR==1{next}{d=substr($1,1,10);gsub(/\//,"-",d);a[d]=1}END{for(d in a)print d}' "$AVGDIR"/*.csv 2>/dev/null | sort -u)
+            set -f
+            printf '{"dates":['
+            FIRST=1
+            for D in $DATES; do
+                [ $FIRST -eq 0 ] && printf ','
+                printf '"%s"' "$D"
+                FIRST=0
+            done
+            printf ']}\n'
+        elif [ -z "$TIME" ]; then
+            DATESL=$(echo "$DATE" | sed 's/-/\//g')
+            set +f
+            TIMES=$(awk -F',' -v d="$DATESL" 'FNR==1{next}substr($1,1,10)==d{t=substr($1,12,2)":00";a[t]=1}END{for(t in a)print t}' "$AVGDIR"/*.csv 2>/dev/null | sort -u)
+            set -f
+            printf '{"date":"%s","times":[' "$DATE"
+            FIRST=1
+            for T in $TIMES; do
+                [ $FIRST -eq 0 ] && printf ','
+                printf '"%s"' "$T"
+                FIRST=0
+            done
+            printf ']}\n'
+        else
+            DATESL=$(echo "$DATE" | sed 's/-/\//g')
+            HH=$(echo "$TIME" | cut -d: -f1)
+            set +f
+            awk -F',' -v d="$DATESL" -v hh="$HH" '
+            FNR==1 {
+                split("",pci); npc=0
+                for(i=1;i<=NF;i++) {
+                    hdr[i]=$i
+                    if($i ~ /_Pin$/) pci[++npc]=i
+                    if($i ~ /_Vin$/) vini[$i]=i
+                    if($i ~ /_Vout$/) vouti[$i]=i
+                    if($i ~ /_Temp$/) tempi[$i]=i
+                    if($i ~ /_RSSI$/) rssii[$i]=i
+                }
+                next
+            }
+            substr($1,1,10)==d && substr($1,12,2)==hh {
+                for(i=1;i<=NF;i++) L[i]=$i
+                found=1
+            }
+            END {
+                printf "{\"panels\":["
+                if(found) {
+                    for(p=1;p<=npc;p++) {
+                        pi=pci[p]
+                        name=hdr[pi]; sub(/_Pin$/,"",name); sub(/^LMU_/,"",name)
+                        base="LMU_" name
+                        vi=vini[base "_Vin"]+0
+                        vo=vouti[base "_Vout"]+0
+                        ti=tempi[base "_Temp"]+0
+                        ri=rssii[base "_RSSI"]+0
+                        if(p>1) printf ","
+                        printf "{\"label\":\"%s\",\"power\":%s,\"vin\":%s,\"vout\":%s,\"temp\":%s,\"rssi\":%s}",name,L[pi]+0,L[vi]+0,L[vo]+0,L[ti]+0,L[ri]+0
+                    }
+                }
+                printf "]}\n"
+            }' "$AVGDIR"/*.csv 2>/dev/null
+            set -f
+        fi
+        ;;
+
+    meter)
+        MDIR="/mnt/ffs/data/modbus/EastronSDM630_Ma4f4d6fb"
+        set +f
+        MLATEST=$(ls "$MDIR"/MODBUS.*.csv 2>/dev/null | tail -1)
+        set -f
+        if [ -z "$MLATEST" ]; then
+            printf '{"error":"no meter data"}\n'
+        else
+            { head -1 "$MLATEST"; tail -1 "$MLATEST"; } | awk -F',' '
+            NR==1{for(i=1;i<=NF;i++)h[$i]=i;next}
+            {for(i=1;i<=NF;i++)L[i]=$i}
+            END{
+                ts=L[1];gsub(/\//,"-",ts);sub(/\.[0-9]*$/,"",ts)
+                printf "{\"timestamp\":\"%s\"",ts
+                n=split("TotalSysPowW Phase1PowW Phase2PowW Phase3PowW Phase1ToN Phase2ToN Phase3ToN Phase1Curr Phase2Curr Phase3Curr Frequency ImportKWh ExportKWh TotalSysPowFact TotalSysVA NeutralCurr",fa," ")
+                for(j=1;j<=n;j++){f=fa[j];if(f in h)printf ",\"%s\":%s",f,L[h[f]]+0}
+                printf "}\n"
+            }'
+        fi
+        ;;
+
+    system)
+        SDIR="/mnt/ffs/data/modbus/TigoEI"
+        set +f
+        SLATEST=$(ls "$SDIR"/MODBUS.*.csv 2>/dev/null | tail -1)
+        set -f
+        if [ -z "$SLATEST" ]; then
+            printf '{"error":"no inverter data"}\n'
+        else
+            { head -1 "$SLATEST"; tail -1 "$SLATEST"; } | awk -F',' '
+            NR==1{for(i=1;i<=NF;i++)h[$i]=i;next}
+            {for(i=1;i<=NF;i++)L[i]=$i}
+            END{
+                ts=L[1];gsub(/\//,"-",ts);sub(/\.[0-9]*$/,"",ts)
+                printf "{\"timestamp\":\"%s\"",ts
+                n=split("Bat1_SOC Bat1_ChargePower Bat1_Voltage Bat1_Current Bat1_TempA Bat1_ConnectState Bat1_SOH Grid_Frequency Grid_ImportPower Grid_ImportEnergyTotal Inv_Power Inv_Temp Inv_Status Inv_Voltage Inv_BatteryMode PV_Power1 PV_Power2 PV_Voltage1 PV_Voltage2 FeedinPower_Rphase_X3 FeedinPower_Sphase_X3 FeedinPower_Tphase_X3 Bat1_MaxCellTemp Bat1_MinCellTemp Bat1_MaxCellVoltage Bat1_MinCellVoltage Fault_Bat1 Fault_Inverter",fa," ")
+                for(j=1;j<=n;j++){f=fa[j];if(f in h)printf ",\"%s\":%s",f,L[h[f]]+0}
+                printf "}\n"
+            }'
+        fi
+        ;;
+
+    series)
+        # One day of minute-level data. src=sys: solar/home/grid/battery; src=panels: one field for every panel.
+        Q="${QUERY_STRING:-}"
+        DATE=$(printf '%s' "$Q" | sed -n 's/.*date=\([0-9]\{4\}-[0-9][0-9]-[0-9][0-9]\).*/\1/p')
+        TODAY=$(date '+%Y-%m-%d')
+        [ -z "$DATE" ] && DATE="$TODAY"
+        SRC=$(printf '%s' "$Q" | sed -n 's/.*src=\([a-z]*\).*/\1/p')
+        [ "$SRC" = panels ] || SRC=sys
+        FIELD=$(printf '%s' "$Q" | sed -n 's/.*field=\([A-Za-z]*\).*/\1/p')
+        case "$FIELD" in Pin|Vin|Vout|Temp|RSSI|PWM) ;; *) FIELD=Pin ;; esac
+        [ "$SRC" = sys ] && FIELD=all
+        D=$(printf '%s' "$DATE" | tr - /)
+
+        # past days never change: cache them for good (RAM, gone at reboot); today for 60 s
+        SC=/tmp/opencca-series
+        mkdir -p "$SC"
+        CF="$SC/$DATE-$SRC-$FIELD.json"
+        if [ "$DATE" = "$TODAY" ]; then
+            CF="$CF.live"
+            if [ -f "$CF" ] && [ $(( $(date +%s) - $(date -r "$CF" +%s) )) -lt 60 ]; then cat "$CF"; exit 0; fi
+        elif [ -f "$CF" ]; then
+            cat "$CF"; exit 0
+        fi
+
+        # emit "H,<header>" then that file's rows for the day, for every file holding the day
+        series_rows() {
+            set +f
+            for f in $1; do
+                grep -q "^$2 " "$f" 2>/dev/null || continue
+                printf 'H,'; head -1 "$f"
+                grep "^$2 " "$f"
+            done
+            set -f
+        }
+
+        AWK_LIB='
+            function minute(s) { return substr(s,12,2)*60 + substr(s,15,2) }
+            function isnum(v) { return v ~ /^-?[0-9]+(\.[0-9]+)?$/ }
+            function out(name, A, N, k,   m, f) {
+                printf ",\"%s\":{\"t\":[", name; f = 1
+                for (m = 0; m < 1440; m++) if (m in N) { printf "%s%d", (f ? "" : ","), m; f = 0 }
+                printf "],\"v\":["; f = 1
+                for (m = 0; m < 1440; m++) if (m in N) { printf "%s%.1f", (f ? "" : ","), k * A[m] / N[m]; f = 0 }
+                printf "]}"
+            }'
+
+        if [ "$SRC" = sys ]; then
+            {
+                printf '{"date":"%s"' "$DATE"
+                series_rows "/mnt/ffs/data/daqs_avg/*.csv" "$D" | awk -F',' "$AWK_LIB"'
+                    { sub(/\r$/, "") }
+                    $1 == "H" { n = 0; for (i = 2; i <= NF; i++) if ($i ~ /_Pin$/) p[++n] = i - 1; next }
+                    { m = minute($1); t = 0; for (j = 1; j <= n; j++) { v = $(p[j]) + 0; if (v > 0) t += v }
+                      A[m] = t; N[m] = 1 }
+                    END { out("pv", A, N, 1) }'
+                series_rows "/mnt/ffs/data/modbus/EastronSDM630_Ma4f4d6fb/MODBUS.*.csv" "$D" | awk -F',' "$AWK_LIB"'
+                    { sub(/\r$/, "") }
+                    $1 == "H" { c = 0; for (i = 2; i <= NF; i++) if ($i == "TotalSysPowW") c = i - 1; next }
+                    c && isnum($c) { m = minute($1); A[m] += $c; N[m]++ }
+                    END { out("home", A, N, 1) }'
+                series_rows "/mnt/ffs/data/modbus/TigoEI/MODBUS.*.csv" "$D" | awk -F',' "$AWK_LIB"'
+                    { sub(/\r$/, "") }
+                    $1 == "H" { g = b = s = 0
+                        for (i = 2; i <= NF; i++) {
+                            if ($i == "Grid_ImportPower") g = i - 1
+                            if ($i == "Bat1_ChargePower") b = i - 1
+                            if ($i == "Bat1_SOC") s = i - 1
+                        }
+                        next }
+                    { m = minute($1)
+                      if (g && isnum($g)) { G[m] += $g; GN[m]++ }
+                      if (b && isnum($b)) { B[m] += $b; BN[m]++ }
+                      if (s && isnum($s)) { S[m] += $s; SN[m]++ } }
+                    END { out("grid", G, GN, -1); out("bat", B, BN, 1); out("soc", S, SN, 1) }'
+                printf '}\n'
+            } > "$CF.tmp"
+        else
+            series_rows "/mnt/ffs/data/daqs_avg/*.csv" "$D" | awk -F',' -v d="$DATE" -v F="$FIELD" '
+                function minute(s) { return substr(s,12,2)*60 + substr(s,15,2) }
+                { sub(/\r$/, "") }
+                $1 == "H" {
+                    n = 0; split("", c); split("", L)
+                    for (i = 2; i <= NF; i++) if ($i ~ ("_" F "$")) {
+                        lb = $i; sub(/^LMU_/, "", lb); sub("_" F "$", "", lb)
+                        c[++n] = i - 1; L[n] = lb
+                        if (!(lb in seen)) { seen[lb] = 1; ord[++nl] = lb }
+                    }
+                    next }
+                { m = minute($1); T[m] = 1
+                  for (j = 1; j <= n; j++) { v = $(c[j]); if (v ~ /^-?[0-9]+(\.[0-9]+)?$/) V[L[j], m] = v } }
+                END {
+                    printf "{\"date\":\"%s\",\"field\":\"%s\",\"t\":[", d, F; f = 1
+                    for (m = 0; m < 1440; m++) if (m in T) { printf "%s%d", (f ? "" : ","), m; f = 0 }
+                    printf "],\"panels\":{"
+                    for (k = 1; k <= nl; k++) {
+                        printf "%s\"%s\":[", (k > 1 ? "," : ""), ord[k]; f = 1
+                        for (m = 0; m < 1440; m++) if (m in T) {
+                            printf "%s%s", (f ? "" : ","), (((ord[k], m) in V) ? V[ord[k], m] + 0 : "null"); f = 0
+                        }
+                        printf "]"
+                    }
+                    printf "}}\n"
+                }' > "$CF.tmp"
+        fi
+        mv "$CF.tmp" "$CF"
+        cat "$CF"
+        ;;
+
+    lda)
+        LDA_AUTH=$(awk -F= '/^Authorized/{print $2}' /mnt/ffs/mgmtu/conf/localdataserverd.ini 2>/dev/null)
+        LDA_RUN="false"
+        pidof localdataserverd >/dev/null 2>&1 && LDA_RUN="true"
+        printf '{"enabled":%s,"running":%s}\n' \
+            "$([ "$LDA_AUTH" = "1" ] && echo true || echo false)" \
+            "$LDA_RUN"
+        ;;
+
+    timing)
+        CLOUD=$(awk -F= '/^LogUploadFreq/{print $2}' /mnt/ffs/mgmtu/conf/dcid.ini 2>/dev/null)
+        EP_CONF="/mnt/ffs/www/opencca/ecopush.conf"
+        if [ -f "$EP_CONF" ]; then
+            _ep_on=0; _ep_day=
+            . "$EP_CONF"
+            _ep_on=$enabled; _ep_day=$day_freq
+            if [ "$_ep_on" = "1" ] && [ -n "$_ep_day" ]; then
+                CLOUD="$_ep_day"
+            fi
+        fi
+        MODBUS=$(awk -F= '/^Interval/{print $2}' /mnt/ffs/mgmtu/conf/modbus.ini 2>/dev/null)
+        AGGR=$(awk -F= '/^AggregateInterval/{print $2}' /mnt/ffs/mgmtu/conf/shdatalogd.ini 2>/dev/null)
+        printf '{"cloud_upload":%s,"modbus_poll":%s,"aggregate":%s}\n' \
+            "${CLOUD:-2400}" "${MODBUS:-30}" "${AGGR:-1}"
+        ;;
+
+    ecopush)
+        EP_CONF="/mnt/ffs/www/opencca/ecopush.conf"
+        _ep_enabled=0; _ep_day=2400; _ep_night=7200
+        if [ -f "$EP_CONF" ]; then
+            . "$EP_CONF"
+            _ep_enabled=${enabled:-0}; _ep_day=${day_freq:-2400}; _ep_night=${night_freq:-7200}
+        fi
+        _ep_mode=$(cat /tmp/ecopush.mode 2>/dev/null)
+        [ -z "$_ep_mode" ] && _ep_mode="unknown"
+        AVGDIR="/mnt/ffs/data/daqs_avg"
+        TODAY=$(date '+%Y/%m/%d')
+        _EP_SUN=$(awk -F',' -v today="$TODAY" '
+            FNR==1{next}
+            substr($1,1,10)==today{
+                t=substr($1,12,5)
+                if(rise=="")rise=t; set_=t
+            }
+            END{if(rise!="")printf "%s %s",rise,set_}
+        ' "$AVGDIR"/*.csv 2>/dev/null)
+        _EP_RISE=$(echo "$_EP_SUN" | awk '{print $1}')
+        _EP_SET=$(echo "$_EP_SUN" | awk '{print $2}')
+        printf '{"enabled":%s,"day_freq":%s,"night_freq":%s,"mode":"%s","sunrise":"%s","sunset":"%s"}\n' \
+            "$([ "$_ep_enabled" = "1" ] && echo true || echo false)" \
+            "$_ep_day" "$_ep_night" "$_ep_mode" "$_EP_RISE" "$_EP_SET"
+        ;;
+
+    pwcheck)
+        DEFAULT_ROOT=false; is_default_password "$(root_hash_now)" && DEFAULT_ROOT=true
+        DEFAULT_WEB=false; is_default_password "$(web_hash_now)" && DEFAULT_WEB=true
+        printf '{"default_root":%s,"default_web":%s}\n' "$DEFAULT_ROOT" "$DEFAULT_WEB"
+        ;;
+
+    *)
+        printf '{"error":"unknown view","views":["status","panels","chart","services","storage","history","topology","meter","system","series","lda","timing","ecopush","pwcheck"]}\n'
+        ;;
+    esac
+    exit 0
+    ;;
+
+POST) ;;
+*) json_reply '405 Method Not Allowed' false 'Method not allowed.' ;;
+esac
+# Refuse cross-site POSTs (CSRF): browsers send Origin / Sec-Fetch-Site.
+CROSS=
+case "${HTTP_SEC_FETCH_SITE:-same-origin}" in same-origin|none) ;; *) CROSS=1 ;; esac
+case "${HTTP_ORIGIN:-}" in ''|"http://$HTTP_HOST"|"https://$HTTP_HOST") ;; *) CROSS=1 ;; esac
+[ -z "$CROSS" ] || json_reply '403 Forbidden' false 'Cross-site request refused.'
+
+# --- Binary upload: tar.gz update ---
+
+POST_ACTION=$(printf '%s' "${QUERY_STRING:-}" | sed -n 's/.*action=\([a-z_]*\).*/\1/p')
+
+if [ "$POST_ACTION" = "update" ]; then
+    case "$CONTENT_LENGTH" in ''|*[!0-9]*) json_reply '400 Bad Request' false 'No data.' ;; esac
+    [ "$CONTENT_LENGTH" -gt 0 ] && [ "$CONTENT_LENGTH" -le 1048576 ] || json_reply '413 Payload Too Large' false 'Max 1 MB.'
+    TMPTAR="/tmp/opencca-update.$$.tar.gz"
+    cat > "$TMPTAR"
+    # Only plain files and folders inside the dashboard: no links, absolute paths or "..".
+    FLIST=$(tar tvzf "$TMPTAR" 2>"$TMPTAR.err") || { rm -f "$TMPTAR" "$TMPTAR.err"; json_reply '400 Bad Request' false 'Invalid tar.gz.'; }
+    # BusyBox tar silently rewrites "../x" and "/x" ("removing leading ..."): refuse those archives.
+    if grep -q 'removing leading' "$TMPTAR.err"; then
+        rm -f "$TMPTAR" "$TMPTAR.err"
+        json_reply '400 Bad Request' false 'Archive refused: links, absolute paths or .. are not allowed.'
+    fi
+    rm -f "$TMPTAR.err"
+    FCOUNT=$(printf '%s\n' "$FLIST" | awk '
+        NF == 0 { next }
+        { t = substr($1, 1, 1); p = $6
+          if (NF != 6 || (t != "-" && t != "d") || p ~ /^\// || p ~ /(^|\/)\.\.(\/|$)/) { bad = 1; exit }
+          if (t == "-") n++ }
+        END { if (bad) print "bad"; else print n + 0 }')
+    if [ "$FCOUNT" = bad ]; then
+        rm -f "$TMPTAR"
+        json_reply '400 Bad Request' false 'Archive refused: links, absolute paths or .. are not allowed.'
+    fi
+    if [ "$FCOUNT" -eq 0 ]; then
+        rm -f "$TMPTAR"
+        json_reply '400 Bad Request' false 'Invalid or empty tar.gz.'
+    fi
+    mount -o remount,rw /mnt/ffs 2>/dev/null
+    tar xzf "$TMPTAR" -C /mnt/ffs/www/opencca/ 2>/dev/null
+    RC=$?
+    rm -f "$TMPTAR"
+    if [ $RC -ne 0 ]; then
+        json_reply '500 Internal Server Error' false 'Extraction failed.'
+    fi
+    chmod 755 /mnt/ffs/www/opencca/cgi-bin/*.cgi 2>/dev/null
+    sync
+    json_reply '200 OK' true "Updated $FCOUNT files."
+fi
+
+# --- POST actions: SSH, password, reboot ---
+
+case "$CONTENT_TYPE" in application/x-www-form-urlencoded*) ;; *) json_reply '415 Unsupported Media Type' false 'Unsupported format.' ;; esac
+case "$CONTENT_LENGTH" in ''|*[!0-9]*) json_reply '400 Bad Request' false 'Invalid content length.' ;; esac
+[ "$CONTENT_LENGTH" -gt 0 ] && [ "$CONTENT_LENGTH" -le 2048 ] || json_reply '413 Payload Too Large' false 'Request too large.'
+
+body=$(dd bs=1 count="$CONTENT_LENGTH" 2>/dev/null)
+[ "${#body}" -eq "$CONTENT_LENGTH" ] || json_reply '400 Bad Request' false 'Incomplete request.'
+
+action= password= confirmation= user=
+IFS='&'
+for pair in $body; do
+    key=${pair%%=*}
+    value=${pair#*=}
+    value=$(printf '%s' "$value" | tr '+' ' ')
+    value=$(httpd -d "$value" 2>/dev/null || printf '%s' "$value")
+    case "$key" in
+        action) action=$value ;;
+        confirm) confirmation=$value ;;
+        password) password=$value ;;
+        user) user=$value ;;
+        cloud_upload) cloud_upload=$value ;;
+        modbus_poll) modbus_poll=$value ;;
+        aggregate) aggregate=$value ;;
+        eco_enabled) eco_enabled=$value ;;
+        eco_night) eco_night=$value ;;
+        eco_night_start) eco_night_start=$value ;;
+        eco_night_end) eco_night_end=$value ;;
+    esac
+done
+unset IFS
+
+[ "$confirmation" = YES ] || json_reply '400 Bad Request' false 'Missing confirmation.'
+
+case "$action" in
+    ssh)
+        pidof dropbear >/dev/null 2>&1 || dropbear -R 2>/dev/null
+        mount -o remount,rw /mnt/ffs 2>/dev/null
+        sed -i 's/START_SSH=n/START_SSH=y/' /mnt/ffs/etc/system.conf 2>/dev/null
+        if ! grep -q 'START_SSH=y' /mnt/ffs/etc/system.conf 2>/dev/null; then
+            echo 'START_SSH=y' >> /mnt/ffs/etc/system.conf
+        fi
+        sync
+        json_reply '200 OK' true 'SSH enabled and persistent.'
+        ;;
+    ssh_restart)
+        killall dropbear 2>/dev/null
+        sleep 1
+        dropbear -R 2>/dev/null
+        json_reply '200 OK' true 'SSH restarted.'
+        ;;
+    ssh_stop)
+        killall dropbear 2>/dev/null
+        mount -o remount,rw /mnt/ffs 2>/dev/null
+        sed -i 's/START_SSH=y/START_SSH=n/' /mnt/ffs/etc/system.conf 2>/dev/null
+        sync
+        json_reply '200 OK' true 'SSH stopped and disabled at boot.'
+        ;;
+    telnet)
+        pidof telnetd >/dev/null 2>&1 || telnetd -l /bin/sh -p 2323 2>/dev/null
+        json_reply '200 OK' true 'Telnet started on port 2323.'
+        ;;
+    telnet_restart)
+        killall telnetd 2>/dev/null
+        sleep 1
+        telnetd -l /bin/sh -p 2323 2>/dev/null
+        json_reply '200 OK' true 'Telnet restarted.'
+        ;;
+    telnet_stop)
+        killall telnetd 2>/dev/null
+        json_reply '200 OK' true 'Telnet stopped.'
+        ;;
+    ssh_boot_on)
+        mount -o remount,rw /mnt/ffs 2>/dev/null
+        if grep -q 'START_SSH' /mnt/ffs/etc/system.conf 2>/dev/null; then
+            sed -i 's/.*START_SSH=.*/START_SSH=y/' /mnt/ffs/etc/system.conf
+        else
+            echo 'START_SSH=y' >> /mnt/ffs/etc/system.conf
+        fi
+        sync
+        json_reply '200 OK' true 'SSH autostart enabled.'
+        ;;
+    ssh_boot_off)
+        mount -o remount,rw /mnt/ffs 2>/dev/null
+        sed -i 's/.*START_SSH=.*/START_SSH=n/' /mnt/ffs/etc/system.conf 2>/dev/null
+        sync
+        json_reply '200 OK' true 'SSH autostart disabled.'
+        ;;
+    telnet_boot_on)
+        mount -o remount,rw /mnt/ffs 2>/dev/null
+        CRONTAB="/mnt/ffs/etc/crontabs/root"
+        [ -d "$(dirname "$CRONTAB")" ] || mkdir -p "$(dirname "$CRONTAB")"
+        grep -q '@reboot.*telnetd' "$CRONTAB" 2>/dev/null || echo '@reboot sleep 5 && telnetd -l /bin/sh -p 2323' >> "$CRONTAB"
+        pidof crond >/dev/null 2>&1 || crond -c /mnt/ffs/etc/crontabs 2>/dev/null
+        sync
+        json_reply '200 OK' true 'Telnet autostart enabled.'
+        ;;
+    telnet_boot_off)
+        mount -o remount,rw /mnt/ffs 2>/dev/null
+        CRONTAB="/mnt/ffs/etc/crontabs/root"
+        [ -f "$CRONTAB" ] && sed -i '/@reboot.*telnetd/d' "$CRONTAB" 2>/dev/null
+        sync
+        json_reply '200 OK' true 'Telnet autostart disabled.'
+        ;;
+    root|web)
+        if [ -n "$password" ]; then
+            [ "${#password}" -le 128 ] || json_reply '400 Bad Request' false 'Password too long.'
+            [ "$(printf '%s' "$password" | tr -d '\r\n' | wc -c)" -eq "$(printf '%s' "$password" | wc -c)" ] ||
+                json_reply '400 Bad Request' false 'Password must be one line.'
+            hash=$(printf '%s\n' "$password" | openssl passwd -1 -stdin 2>/dev/null)
+        else
+            hash=$(default_hash "$action")
+        fi
+        password=
+        case "$hash" in '$'[156]'$'*) ;; *) json_reply '500 Internal Server Error' false 'Hash failed.' ;; esac
+        printf '%s\n' "$hash" | "$RECOVERY_APPLY" "$action" >/tmp/opencca-password.log 2>&1 ||
+            json_reply '500 Internal Server Error' false 'Password not changed. Details: /tmp/opencca-password.log on the CCA.'
+        if [ "$action" = root ]; then
+            json_reply '200 OK' true 'Root password updated.'
+        fi
+        json_reply '200 OK' true 'Web password updated.'
+        ;;
+    panel_auth_set)
+        case "$user" in ''|*[!A-Za-z0-9._-]*) json_reply '400 Bad Request' false 'Username: letters, digits, . _ - only.' ;; esac
+        [ "${#user}" -le 32 ] || json_reply '400 Bad Request' false 'Username too long.'
+        [ "${#password}" -ge 8 ] && [ "${#password}" -le 64 ] || json_reply '400 Bad Request' false 'Password: 8 to 64 characters.'
+        [ "$(printf '%s' "$password" | tr -d '\r\n' | wc -c)" -eq "$(printf '%s' "$password" | wc -c)" ] ||
+            json_reply '400 Bad Request' false 'Password must be one line.'
+        hash=$(printf '%s\n' "$password" | cryptpw -m md5 2>/dev/null)
+        case "$hash" in '$1$'*) ;; *) json_reply '500 Internal Server Error' false 'Hash failed.' ;; esac
+        mount -o remount,rw /mnt/ffs 2>/dev/null
+        ( umask 077; printf '%s:%s\n' "$user" "$hash" > /mnt/ffs/etc/opencca-auth.new ) &&
+            mv /mnt/ffs/etc/opencca-auth.new /mnt/ffs/etc/opencca-auth || json_reply '500 Internal Server Error' false 'Write failed.'
+        sync
+        sh /mnt/ffs/etc/rc.d/S083_OpenCCA reload >/dev/null 2>&1
+        json_reply '200 OK' true 'Panel password set. Log in again.'
+        ;;
+    panel_auth_off)
+        mount -o remount,rw /mnt/ffs 2>/dev/null
+        rm -f /mnt/ffs/etc/opencca-auth
+        sync
+        sh /mnt/ffs/etc/rc.d/S083_OpenCCA reload >/dev/null 2>&1
+        json_reply '200 OK' true 'Panel password removed: port 8080 is open to the whole network.'
+        ;;
+    all)
+        root_default=$(default_hash root)
+        web_default=$(default_hash web)
+        [ -n "$root_default" ] && [ -n "$web_default" ] ||
+            json_reply '500 Internal Server Error' false 'Default credentials file missing.'
+        printf '%s\n%s\n' "$root_default" "$web_default" | "$RECOVERY_APPLY" all >/tmp/opencca-password.log 2>&1 ||
+            json_reply '500 Internal Server Error' false 'Access not restored. Details: /tmp/opencca-password.log on the CCA.'
+        pidof telnetd >/dev/null 2>&1 || telnetd -l /bin/sh -p 2323 2>/dev/null
+        json_reply '200 OK' true 'All access restored: SSH+Telnet enabled, passwords set to default.'
+        ;;
+    ota_block)
+        printf 'MODE=block\n' > /mnt/ffs/etc/opencca-ota.conf 2>/dev/null ||
+            json_reply '500 Internal Server Error' false 'Could not write the OTA mode file.'
+        sync
+        json_reply '200 OK' true 'Vendor OTA blocked: the original Tigo firmware will not install.'
+        ;;
+    ota_unblock)
+        printf 'MODE=allow\n' > /mnt/ffs/etc/opencca-ota.conf 2>/dev/null ||
+            json_reply '500 Internal Server Error' false 'Could not write the OTA mode file.'
+        sync
+        json_reply '200 OK' true 'Vendor OTA allowed: the next original Tigo firmware will install and remove OpenCCA.'
+        ;;
+    rescan)
+        TOPO_FILE="/mnt/ffs/data/topology.json"
+        RAW=$(LD_LIBRARY_PATH=/mnt/ffs/lib REQUEST_METHOD=GET QUERY_STRING="" /mnt/ffs/www/cgi-bin/summary_config 2>/dev/null | tr -d '\r' | sed '1,/^$/d')
+        if [ -z "$RAW" ]; then
+            json_reply '500 Internal Server Error' false 'summary_config returned empty.'
+        fi
+        mount -o remount,rw /mnt/ffs 2>/dev/null
+        printf '%s\n' "$RAW" > "$TOPO_FILE"
+        sync
+        COUNT=$(printf '%s' "$RAW" | grep -c '"type":2')
+        json_reply '200 OK' true "Topology updated: $COUNT panels found."
+        ;;
+    reboot)
+        json_reply '200 OK' true 'Rebooting...'
+        sleep 1
+        reboot &
+        ;;
+    lda_enable)
+        mount -o remount,rw /mnt/ffs 2>/dev/null
+        sed -i 's/^Authorized=.*/Authorized=1/' /mnt/ffs/mgmtu/conf/localdataserverd.ini
+        /mnt/ffs/etc/rc.d/S081_LocalDataServer start >/dev/null 2>&1
+        sync
+        json_reply '200 OK' true 'Local Data Access enabled.'
+        ;;
+    lda_disable)
+        mount -o remount,rw /mnt/ffs 2>/dev/null
+        sed -i 's/^Authorized=.*/Authorized=0/' /mnt/ffs/mgmtu/conf/localdataserverd.ini
+        /mnt/ffs/etc/rc.d/S081_LocalDataServer stop >/dev/null 2>&1
+        sync
+        json_reply '200 OK' true 'Local Data Access disabled.'
+        ;;
+    ecopush_set)
+        mount -o remount,rw /mnt/ffs 2>/dev/null
+        EP_CONF="/mnt/ffs/www/opencca/ecopush.conf"
+        EP_SCRIPT="/mnt/ffs/www/opencca/cgi-bin/ecopush.sh"
+        CRONTAB="/mnt/ffs/etc/crontabs/root"
+
+        _ep_e=0; _ep_d=2400; _ep_n=7200
+        if [ -f "$EP_CONF" ]; then
+            . "$EP_CONF"
+            _ep_e=${enabled:-0}; _ep_d=${day_freq:-2400}; _ep_n=${night_freq:-7200}
+        fi
+
+        [ -n "$eco_enabled" ] && _ep_e="$eco_enabled"
+        if [ -n "$eco_night" ]; then
+            case "$eco_night" in *[!0-9]*) json_reply '400 Bad Request' false 'Invalid night frequency.' ;; esac
+            [ "$eco_night" -ge 600 ] && [ "$eco_night" -le 86400 ] || json_reply '400 Bad Request' false 'Night freq must be 600-86400.'
+            _ep_n="$eco_night"
+        fi
+
+        CUR_FREQ=$(awk -F= '/^LogUploadFreq/{print $2}' /mnt/ffs/mgmtu/conf/dcid.ini 2>/dev/null)
+        CUR_MODE=$(cat /tmp/ecopush.mode 2>/dev/null)
+        [ "$CUR_MODE" != "night" ] && [ -n "$CUR_FREQ" ] && _ep_d="$CUR_FREQ"
+
+        printf 'enabled=%s\nday_freq=%s\nnight_freq=%s\n' "$_ep_e" "$_ep_d" "$_ep_n" > "$EP_CONF"
+
+        if [ "$_ep_e" = "1" ]; then
+            [ -d "$(dirname "$CRONTAB")" ] || mkdir -p "$(dirname "$CRONTAB")"
+            grep -q 'ecopush' "$CRONTAB" 2>/dev/null || echo "*/5 * * * * $EP_SCRIPT" >> "$CRONTAB"
+            pidof crond >/dev/null 2>&1 || crond -c /mnt/ffs/etc/crontabs 2>/dev/null
+        else
+            [ -f "$CRONTAB" ] && sed -i '/ecopush/d' "$CRONTAB" 2>/dev/null
+            if [ "$CUR_MODE" = "night" ]; then
+                sed -i "s/^LogUploadFreq=.*/LogUploadFreq=$_ep_d/" /mnt/ffs/mgmtu/conf/dcid.ini
+                killall dcid 2>/dev/null
+            fi
+            rm -f /tmp/ecopush.mode
+        fi
+        sync
+        json_reply '200 OK' true 'Eco push settings saved.'
+        ;;
+    timing_set)
+        mount -o remount,rw /mnt/ffs 2>/dev/null
+        CHANGED=""
+        if [ -n "$cloud_upload" ]; then
+            case "$cloud_upload" in *[!0-9]*) json_reply '400 Bad Request' false 'Invalid cloud_upload value.' ;; esac
+            [ "$cloud_upload" -ge 60 ] && [ "$cloud_upload" -le 86400 ] || json_reply '400 Bad Request' false 'cloud_upload must be 60-86400.'
+            EP_CONF="/mnt/ffs/www/opencca/ecopush.conf"
+            _ep_active=0
+            if [ -f "$EP_CONF" ]; then
+                . "$EP_CONF"
+                _ep_active=$enabled
+            fi
+            if [ "$_ep_active" = "1" ]; then
+                sed -i "s/^day_freq=.*/day_freq=$cloud_upload/" "$EP_CONF"
+                _ep_mode=$(cat /tmp/ecopush.mode 2>/dev/null)
+                [ "$_ep_mode" != "night" ] && sed -i "s/^LogUploadFreq=.*/LogUploadFreq=$cloud_upload/" /mnt/ffs/mgmtu/conf/dcid.ini
+            else
+                sed -i "s/^LogUploadFreq=.*/LogUploadFreq=$cloud_upload/" /mnt/ffs/mgmtu/conf/dcid.ini
+            fi
+            CHANGED="cloud"
+        fi
+        if [ -n "$modbus_poll" ]; then
+            case "$modbus_poll" in *[!0-9]*) json_reply '400 Bad Request' false 'Invalid modbus_poll value.' ;; esac
+            [ "$modbus_poll" -ge 5 ] && [ "$modbus_poll" -le 300 ] || json_reply '400 Bad Request' false 'modbus_poll must be 5-300.'
+            sed -i "s/^Interval=.*/Interval=$modbus_poll/" /mnt/ffs/mgmtu/conf/modbus.ini
+            CHANGED="${CHANGED:+$CHANGED+}modbus"
+        fi
+        if [ -n "$aggregate" ]; then
+            case "$aggregate" in *[!0-9]*) json_reply '400 Bad Request' false 'Invalid aggregate value.' ;; esac
+            [ "$aggregate" -ge 1 ] && [ "$aggregate" -le 30 ] || json_reply '400 Bad Request' false 'aggregate must be 1-30.'
+            sed -i "s/^AggregateInterval=.*/AggregateInterval=$aggregate/" /mnt/ffs/mgmtu/conf/shdatalogd.ini
+            CHANGED="${CHANGED:+$CHANGED+}aggregate"
+        fi
+        sync
+        json_reply '200 OK' true "Timing updated ($CHANGED). Reboot to apply."
+        ;;
+    *)
+        json_reply '400 Bad Request' false 'Unknown action.'
+        ;;
+esac

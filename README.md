@@ -83,6 +83,9 @@ the next OpenCCA build is rebuilt on top of it as `4.0.9-ct-1`.
 Reachable at `http://<cca-ip>:8080` once OpenCCA is installed. Works offline, installable as a phone
 app (PWA), in English, Italian, German, French and Spanish.
 
+The dashboard is open source: its code lives in [`dashboard/`](dashboard/), and contributions —
+features, fixes, translations — are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 | Tab | Content |
 |---|---|
 | **Overview** | Live power, energy flow (PV, grid, battery, home), today and total energy, best panel, string summary. |
