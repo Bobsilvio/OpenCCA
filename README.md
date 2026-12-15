@@ -30,6 +30,7 @@ OpenCCA starts from the vendor firmware **4.0.8-ct** and adds:
 | **Vendor OTA control** | Dashboard → *Options* | Tigo's automatic updates are **blocked by default**. A toggle lets you allow them again — which reinstalls the stock Tigo firmware and removes OpenCCA — so your root is never lost silently. |
 | **Services** | Dashboard → *Options* | SSH, Telnet and a built-in FTP server, each with start/stop and start-at-boot, grouped in one place. |
 | **Add-ons** | Dashboard → *Add-ons* | Optional packages on a USB stick. Today: **Tailscale** for secure remote access, with a one-click login. |
+| **Home Assistant (MQTT)** | Dashboard → *Options* | Pushes live data to an MQTT broker (Mosquitto) with Home Assistant auto-discovery; aggregate or per-panel. |
 | **Panel password** | Dashboard → *Options* | Optional username and password for the whole dashboard. |
 | **Recovery service** | `http://<cca-ip>:8088` | Independent rescue page: reset credentials, diagnostics, guarded firmware install. Keeps working even if the dashboard breaks. |
 | **SSH access** | port 22 | Root shell enabled at boot. |
@@ -92,7 +93,7 @@ features, fixes, translations — are welcome. See [CONTRIBUTING.md](CONTRIBUTIN
 | **Panels** | Every optimizer with power, voltages, current, temperature and radio signal; search, ranking, underperforming panels. |
 | **Trend** | History charts per panel and per system, with drag-to-zoom and day selection. |
 | **Diagnostics** | Firmware, kernel, uptime, temperature, memory, flash, network and services. |
-| **Options** | Services (SSH, Telnet, FTP), vendor OTA control, local data access, cloud and Modbus timing, panel/root/web passwords, recovery link, reboot. |
+| **Options** | Services (SSH, Telnet, FTP), the MQTT publisher, vendor OTA control, local data access, cloud and Modbus timing, panel/root/web passwords, recovery link, reboot. |
 | **Add-ons** | Optional packages on a USB stick: Tailscale, with download, start/stop, start-at-boot and one-click login. |
 | **Update** | Firmware updates from this repository, and manual upload of dashboard files. |
 
@@ -111,6 +112,35 @@ features, fixes, translations — are welcome. See [CONTRIBUTING.md](CONTRIBUTIN
 **Options** — services, OTA control, access management and more:
 
 ![OpenCCA dashboard — Options](docs/screenshots/advanced.png)
+
+## Add-ons and integrations
+
+OpenCCA ships a few optional extras, all **off by default**.
+
+### Tailscale — secure remote access
+
+A [Tailscale](https://tailscale.com) VPN mesh lets you reach the dashboard and SSH from anywhere,
+without opening any port to the internet. On **Add-ons** (a USB stick is required — the binary is
+downloaded onto it): one click installs it, then **Connect** gives you a login link; authorize the
+CCA in your Tailscale account and it joins your tailnet. Start/stop and start-at-boot are on the same
+card. Once connected, reach the dashboard at `http://<tailscale-ip>:8080`.
+
+### MQTT — live data to Home Assistant
+
+The **MQTT** publisher pushes the plant's live data to an MQTT broker (for example Mosquitto on Home
+Assistant) using **Home Assistant MQTT Discovery**: the entities appear in Home Assistant on their
+own, with no custom integration to install. Configure it on **Options → MQTT** — broker host and
+port, username and password, topic prefix and publish interval — then pick what to publish:
+
+- **Aggregate** — five entities: PV power, energy today, panel count, best-panel power, CPU temperature.
+- **Aggregate + per-panel** — the above plus power, voltage and temperature for every optimizer.
+
+It uses plain MQTT (port 1883), so the broker password travels unencrypted: use it only on a trusted
+LAN. It ships disabled; enable it after setting a broker.
+
+> MQTT is an alternative to the [tigosolar-local](https://github.com/Bobsilvio) Home Assistant
+> integration, which pulls the same data over HTTP. Use one or the other — running both creates
+> duplicate entities in Home Assistant.
 
 ## Access after install
 
@@ -165,7 +195,8 @@ Read this before exposing anything.
   malicious page cannot use your saved password.
 - **Port 8088 (recovery)** has no authentication by design — it is the rescue path. Anyone on your
   network can use it. The built-in **FTP** add-on also has no password and is cleartext: it ships
-  off and should be used only on a trusted LAN.
+  off and should be used only on a trusted LAN. The **MQTT** publisher likewise sends over plain
+  port 1883 — keep it on a trusted LAN too.
 - **Signed updates.** Only releases signed with the project key are accepted by the update portal.
 
 ## Recovery and troubleshooting
