@@ -25,7 +25,7 @@ export PATH LC_ALL
 umask 022
 set -f
 
-REPO=Bobsilvio/tigo-cca-firmware
+REPO=Bobsilvio/OpenCCA
 API_URL="https://api.github.com/repos/$REPO/releases?per_page=30"
 DL_BASE="https://github.com/$REPO/releases/download"
 WORK=/tmp/opencca-install
