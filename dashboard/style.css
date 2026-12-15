@@ -1525,3 +1525,53 @@ input.field:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 
 .flash-box .flash-warn { font-size: 12px; opacity: .7; margin-top: 14px; }
 .flash-spin { width: 54px; height: 54px; margin: 0 auto; border-radius: 50%; border: 4px solid rgba(255, 255, 255, .12); border-top-color: var(--accent); animation: flash-rot .9s linear infinite; }
 @keyframes flash-rot { to { transform: rotate(360deg); } }
+
+/* Update: older-releases disclosure */
+.upd-older-toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;margin-top:14px;padding:11px 14px;background:transparent;border:1px solid var(--line);border-radius:var(--radius-s);color:var(--muted);font:600 13px/1 inherit;cursor:pointer;transition:color .15s,border-color .15s}
+.upd-older-toggle:hover{color:var(--text);border-color:var(--accent)}
+.upd-older-chev{transition:transform .15s}
+.upd-older-toggle.open .upd-older-chev{transform:rotate(180deg)}
+.upd-older-list{margin-top:10px}
+.upd-older-list .upd-release{opacity:.82}
+
+/* Dedicated install view (Update tab) */
+body.inst-lock{overflow:hidden}
+.inst-view{position:fixed;inset:0;z-index:300;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(5,8,16,.86);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.inst-view[hidden]{display:none}
+.inst-panel{width:100%;max-width:460px;max-height:calc(100vh - 40px);overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:24px;box-shadow:0 24px 70px rgba(0,0,0,.55)}
+.inst-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:20px}
+.inst-head h2{margin:0;font-size:18px;display:flex;align-items:center;gap:10px}
+.inst-close{background:transparent;border:none;color:var(--muted);font-size:26px;line-height:1;cursor:pointer;padding:0 4px}
+.inst-close:hover{color:var(--text)}
+.inst-steps{list-style:none;margin:0 0 22px;padding:0}
+.inst-steps li{display:flex;align-items:center;gap:12px;padding:6px 0;color:var(--muted);font-size:14px;position:relative}
+.inst-steps li .inst-dot{width:22px;height:22px;flex:0 0 22px;border-radius:50%;border:2px solid var(--line);background:var(--bg);display:flex;align-items:center;justify-content:center;transition:border-color .2s,background .2s,box-shadow .2s}
+.inst-steps li:not(:last-child)::after{content:'';position:absolute;left:10px;top:28px;height:calc(100% - 16px);width:2px;background:var(--line)}
+.inst-steps li.done{color:var(--text)}
+.inst-steps li.done .inst-dot{border-color:var(--accent);background:var(--accent)}
+.inst-steps li.done .inst-dot::before{content:'\2713';color:#001b0c;font-size:13px;font-weight:800}
+.inst-steps li.done:not(:last-child)::after{background:var(--accent)}
+.inst-steps li.active{color:var(--text);font-weight:600}
+.inst-steps li.active .inst-dot{border-color:var(--accent);box-shadow:0 0 0 4px rgba(0,230,118,.16)}
+.inst-steps li.active .inst-dot::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--accent);animation:instPulse 1s infinite}
+@keyframes instPulse{0%,100%{opacity:1}50%{opacity:.25}}
+.inst-body .inst-msg{margin:0 0 16px;color:var(--text-2);font-size:14px;display:flex;align-items:center;gap:8px;min-height:20px}
+.inst-body .inst-msg.err{color:var(--warn)}
+.inst-body .btn-row{margin-top:10px}
+
+/* MQTT publisher (Advanced) */
+.mqtt-scope-label{margin:14px 0 6px}
+.mqtt-modes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mqtt-mode{display:block;cursor:pointer}
+.mqtt-mode input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.mqtt-mode-card{display:block;border:1px solid var(--line);border-radius:var(--radius-s);padding:10px 12px;background:var(--card);transition:border-color .15s,box-shadow .15s}
+.mqtt-mode input:checked+.mqtt-mode-card{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.mqtt-mode input:focus-visible+.mqtt-mode-card{box-shadow:0 0 0 2px var(--accent)}
+.mqtt-mode-title{display:block;font-weight:600;color:var(--text)}
+.mqtt-mode-sub{display:block;font-size:12px;color:var(--text-2);margin-top:2px}
+.mqtt-ent{display:block;margin-top:8px}
+.mqtt-ent-i{display:block;font-size:12px;color:var(--text-2);padding:2px 0 2px 14px;position:relative}
+.mqtt-ent-i::before{content:"";position:absolute;left:2px;top:8px;width:5px;height:5px;border-radius:50%;background:var(--accent)}
+.mqtt-save-row{margin-top:12px}
+.mqtt-svc-row{margin-top:10px}
+@media(max-width:480px){.mqtt-modes{grid-template-columns:1fr}}

@@ -85,6 +85,62 @@ ftp_status() {
     printf '{"ok":true,"running":%s,"pid":%s,"autostart":%s}\n' "$RUN" "$PID" "$AUTO"
 }
 
+urldec() {
+    # percent-decode; client must encodeURIComponent each value (no stray backslashes)
+    d=$(printf '%s' "$1" | sed 's/+/ /g; s/%/\\x/g')
+    printf '%b' "$d"
+}
+
+mqtt_status() {
+    json_header
+    CONF=/mnt/ffs/etc/opencca-mqtt.conf
+    PIDF=/tmp/opencca-mqtt.pid
+    RUN=false; PID=0
+    if [ -f "$PIDF" ] && kill -0 "$(cat "$PIDF" 2>/dev/null)" 2>/dev/null; then RUN=true; PID=$(cat "$PIDF"); fi
+    AUTO=false
+    [ -x /mnt/ffs/etc/rc.d/S086_MQTT ] && AUTO=true
+    gc()  { sed -n "s/^$1=//p" "$CONF" 2>/dev/null | head -1; }
+    esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+    BR=$(gc MQTT_BROKER); PT=$(gc MQTT_PORT); US=$(gc MQTT_USER)
+    PX=$(gc MQTT_PREFIX); IN=$(gc MQTT_INTERVAL); MD=$(gc MQTT_MODE)
+    HASPW=false; [ -n "$(gc MQTT_PASS)" ] && HASPW=true
+    printf '{"ok":true,"running":%s,"pid":%s,"autostart":%s,"config":{"broker":"%s","port":"%s","user":"%s","prefix":"%s","interval":"%s","mode":"%s","has_pass":%s}}\n' \
+        "$RUN" "$PID" "$AUTO" "$(esc "$BR")" "${PT:-1883}" "$(esc "$US")" "$(esc "${PX:-opencca}")" "${IN:-30}" "${MD:-agg}" "$HASPW"
+}
+
+save_mqtt_config() {
+    CONF=/mnt/ffs/etc/opencca-mqtt.conf
+    getf()  { printf '%s' "$BODY" | tr '&' '\n' | sed -n "s/^$1=//p" | head -1; }
+    clean() { printf '%s' "$1" | tr -d '\r\n'; }
+    BR=$(clean "$(urldec "$(getf broker)")")
+    PT=$(getf port | tr -cd '0-9'); [ -n "$PT" ] || PT=1883
+    US=$(clean "$(urldec "$(getf user)")")
+    PW=$(clean "$(urldec "$(getf pass)")")
+    PX=$(clean "$(urldec "$(getf prefix)")"); [ -n "$PX" ] || PX=opencca
+    IN=$(getf interval | tr -cd '0-9'); [ -n "$IN" ] || IN=30
+    MD=$(getf mode | tr -cd 'a-z'); case "$MD" in agg|full) ;; *) MD=agg ;; esac
+    [ -n "$BR" ] || json_fail "400 Bad Request" "Broker mancante."
+    # Keep the stored password when the field is left empty.
+    if [ -z "$PW" ] && [ -f "$CONF" ]; then PW=$(sed -n 's/^MQTT_PASS=//p' "$CONF" | head -1); fi
+    umask 077
+    { printf 'MQTT_BROKER=%s\n' "$BR"
+      printf 'MQTT_PORT=%s\n' "$PT"
+      printf 'MQTT_USER=%s\n' "$US"
+      printf 'MQTT_PASS=%s\n' "$PW"
+      printf 'MQTT_PREFIX=%s\n' "$PX"
+      printf 'MQTT_INTERVAL=%s\n' "$IN"
+      printf 'MQTT_MODE=%s\n' "$MD"
+    } > "$CONF.tmp" && mv "$CONF.tmp" "$CONF"
+    chmod 600 "$CONF" 2>/dev/null
+    # Apply immediately if the publisher is running.
+    PIDF=/tmp/opencca-mqtt.pid
+    if [ -f "$PIDF" ] && kill -0 "$(cat "$PIDF" 2>/dev/null)" 2>/dev/null; then
+        S=/mnt/ffs/etc/rc.d/S086_MQTT; [ -f "$S" ] || S=/mnt/ffs/etc/rc.d/disabled/S086_MQTT
+        sh "$S" stop >/dev/null 2>&1; sleep 1; sh "$S" >/dev/null 2>&1
+    fi
+    json_ok "Configurazione MQTT salvata."
+}
+
 download_progress() {
     # $1 = addon id
     F="$STATUS_DIR/$1"
@@ -295,6 +351,17 @@ do_service() {
                 restart) $SCRIPT stop; sleep 1; $SCRIPT; json_ok "FTP riavviato." ;;
             esac
             ;;
+        mqtt)
+            SCRIPT=/mnt/ffs/etc/rc.d/S086_MQTT
+            [ -f "$SCRIPT" ] || SCRIPT=/mnt/ffs/etc/rc.d/disabled/S086_MQTT
+            [ -f "$SCRIPT" ] || json_fail "404 Not Found" "Script di avvio non trovato."
+            SCRIPT="sh $SCRIPT"
+            case "$ACTION" in
+                start)   $SCRIPT; json_ok "MQTT avviato." ;;
+                stop)    $SCRIPT stop; json_ok "MQTT fermato." ;;
+                restart) $SCRIPT stop; sleep 1; $SCRIPT; json_ok "MQTT riavviato." ;;
+            esac
+            ;;
     esac
     json_fail "400 Bad Request" "Azione non valida."
 }
@@ -329,6 +396,7 @@ do_autostart() {
     case "$ID" in
         tailscale) SCRIPT="S084_Tailscale" ;;
         ftp)       SCRIPT="S085_FTP" ;;
+        mqtt)      SCRIPT="S086_MQTT" ;;
         *) json_fail "400 Bad Request" "Add-on sconosciuto." ;;
     esac
     RCD="/mnt/ffs/etc/rc.d"
@@ -355,6 +423,7 @@ case "$REQUEST_METHOD" in
             view=addons)        list_addons ;;
             view=tsstatus)      ts_status ;;
             view=ftpstatus)     ftp_status ;;
+            view=mqttstatus)    mqtt_status ;;
             view=progress\&id=*)
                 ID=${QUERY_STRING#view=progress\&id=}
                 ID=$(printf '%s' "$ID" | tr -cd 'a-z0-9_-')
@@ -377,7 +446,7 @@ case "$REQUEST_METHOD" in
         [ -z "$CROSS" ] || json_fail '403 Forbidden' 'Richiesta da un altro sito rifiutata.'
         # Read body
         BODY=""
-        if [ "${CONTENT_LENGTH:-0}" -gt 0 ] 2>/dev/null && [ "${CONTENT_LENGTH:-0}" -lt 256 ]; then
+        if [ "${CONTENT_LENGTH:-0}" -gt 0 ] 2>/dev/null && [ "${CONTENT_LENGTH:-0}" -lt 2048 ]; then
             BODY=$(head -c "$CONTENT_LENGTH")
         fi
         # Require confirmation header (same as recovery.cgi)
@@ -406,6 +475,9 @@ case "$REQUEST_METHOD" in
                 ID=$(printf '%s' "${REST%%\&*}" | tr -cd 'a-z0-9_-')
                 ENABLED=$(printf '%s' "${REST#*\&enabled=}" | tr -cd '01')
                 do_autostart "$ID" "$ENABLED"
+                ;;
+            action=config\&id=mqtt)
+                save_mqtt_config
                 ;;
             *)  json_fail '400 Bad Request' 'Azione non valida.' ;;
         esac

@@ -2098,6 +2098,16 @@
         .catch(function () {});
     });
 
+    var mqttBoot = $('mqtt-boot-toggle');
+    if (mqttBoot) mqttBoot.addEventListener('change', function () {
+      fetch('/cgi-bin/addons.cgi?action=autostart&id=mqtt&enabled=' + (mqttBoot.checked ? '1' : '0'), { method: 'POST', headers: { 'X-Confirm': '1' } })
+        .then(function (r) { return r.json(); })
+        .then(function (d) { toast(d.message || '', d.ok ? 'ok' : 'error'); loadMqttStatus(); })
+        .catch(function () {});
+    });
+    var mqttSaveBtn = $('mqtt-save');
+    if (mqttSaveBtn) mqttSaveBtn.addEventListener('click', mqttSave);
+
     var ecoToggle = $('eco-toggle');
     var ecoOpts = $('eco-opts');
     if (ecoToggle) {
@@ -2243,6 +2253,7 @@
 
   function loadAdvStatus() {
     loadFtpStatus();
+    loadMqttStatus();
     api('status').then(function (d) {
       if (!d) return;
       doneLoading();
@@ -2355,6 +2366,79 @@
     }
     if (tog) tog.checked = !!d.autostart;
     if (warn) warn.textContent = t('ftp_warn');
+  }
+
+  function loadMqttStatus() {
+    fetch('/cgi-bin/addons.cgi?view=mqttstatus').then(function (r) { return r.json(); }).then(renderMqttStatus).catch(function () {});
+  }
+  function mqttSvc(action) {
+    fetch('/cgi-bin/addons.cgi?action=service&id=mqtt&do=' + action, { method: 'POST', headers: { 'X-Confirm': '1' } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { toast(d.message || '', d.ok ? 'ok' : 'error'); setTimeout(loadMqttStatus, 800); })
+      .catch(function () {});
+  }
+  function mqttSave() {
+    var enc = encodeURIComponent;
+    var mode = (document.querySelector('input[name="mqtt-mode"]:checked') || {}).value || 'agg';
+    var fields = {
+      broker: ($('mqtt-broker').value || '').trim(),
+      port: $('mqtt-port').value || '1883',
+      user: $('mqtt-user').value || '',
+      pass: $('mqtt-pass').value || '',
+      prefix: ($('mqtt-prefix').value || '').trim() || 'opencca',
+      interval: $('mqtt-interval').value || '30',
+      mode: mode
+    };
+    var msg = $('mqtt-msg');
+    if (!fields.broker) {
+      if (msg) { msg.textContent = t('mqtt_need_broker'); msg.className = 'card-note addon-err'; }
+      return;
+    }
+    var body = [];
+    for (var k in fields) { if (fields.hasOwnProperty(k)) body.push(k + '=' + enc(fields[k])); }
+    if (msg) { msg.textContent = t('loading'); msg.className = 'card-note'; }
+    fetch('/cgi-bin/addons.cgi?action=config&id=mqtt', {
+      method: 'POST',
+      headers: { 'X-Confirm': '1', 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.join('&')
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      if (msg) { msg.textContent = d.message || ''; msg.className = 'card-note ' + (d.ok ? 'addon-ok' : 'addon-err'); }
+      if (d.ok && $('mqtt-pass')) { $('mqtt-pass').value = ''; }
+      if (d.ok) { renderMqttStatus.done = true; loadMqttStatus(); }
+    }).catch(function (e) { if (msg) { msg.textContent = 'Error: ' + e; msg.className = 'card-note addon-err'; } });
+  }
+  function renderMqttStatus(d) {
+    if (!d) return;
+    var textEl = $('mqtt-status-text'), btnEl = $('mqtt-buttons'), tog = $('mqtt-boot-toggle');
+    if (textEl) {
+      textEl.textContent = d.running ? t('svc_running', 'MQTT') : t('svc_not_running', 'MQTT');
+      textEl.style.color = d.running ? 'var(--accent)' : 'var(--muted)';
+    }
+    if (btnEl) {
+      if (d.running) {
+        btnEl.innerHTML = '<button type="button" class="btn" data-mqtt="restart">' + t('restart') + '</button>' +
+          '<button type="button" class="btn warn" data-mqtt="stop">' + t('stop') + '</button>';
+      } else {
+        btnEl.innerHTML = '<button type="button" class="btn accent" data-mqtt="start">' + t('enable') + ' MQTT</button>';
+      }
+      btnEl.querySelectorAll('[data-mqtt]').forEach(function (b) {
+        b.addEventListener('click', function () { mqttSvc(b.getAttribute('data-mqtt')); });
+      });
+    }
+    if (tog) tog.checked = !!d.autostart;
+    // Prefill the form once, so a later status refresh never clobbers what the user is typing.
+    if (!renderMqttStatus.done && d.config && $('mqtt-broker')) {
+      var c = d.config;
+      $('mqtt-broker').value = c.broker || '';
+      $('mqtt-port').value = c.port || '1883';
+      $('mqtt-user').value = c.user || '';
+      $('mqtt-prefix').value = c.prefix || 'opencca';
+      if ($('mqtt-interval')) $('mqtt-interval').value = c.interval || '30';
+      var r = $('mqtt-mode-' + (c.mode === 'full' ? 'full' : 'agg'));
+      if (r) r.checked = true;
+      if ($('mqtt-pass')) $('mqtt-pass').placeholder = c.has_pass ? '•••••• (saved)' : '••••••';
+      renderMqttStatus.done = true;
+    }
   }
 
   // Warn on every page while root or web still use the public default password.
@@ -2728,30 +2812,48 @@
       work.key = null; work.id = null;
       if (work.iv) { clearInterval(work.iv); work.iv = null; }
     }
-    // Dedicated full-screen "working / waiting" overlay for install and reboot:
-    // a spinner, the current phase, elapsed seconds, and — during the reboot —
-    // a ping loop that reloads the page as soon as the CCA is back online.
-    var flashEl = null, flashT0 = 0, flashIv = null, pingIv = null;
-    function showFlash(title, msg, warn) {
-      if (!flashEl) {
-        flashEl = document.createElement('div');
-        flashEl.className = 'flash-overlay';
-        flashEl.innerHTML = '<div class="flash-box"><div class="flash-spin"></div>' +
-          '<h2 id="flashTitle"></h2><p id="flashMsg"></p>' +
-          '<p class="flash-secs" id="flashSecs"></p><p class="flash-warn" id="flashWarn"></p></div>';
-        document.body.appendChild(flashEl);
-      }
-      if (!flashEl.classList.contains('on')) { flashT0 = Date.now(); flashEl.classList.add('on'); }
-      setText('flashTitle', title || ''); setText('flashMsg', msg || ''); setText('flashWarn', warn || '');
-      if (!flashIv) { flashIv = setInterval(function () { setText('flashSecs', Math.round((Date.now() - flashT0) / 1000) + 's'); }, 1000); }
+    // Dedicated full-screen install view: a stepper (download -> verify -> backup
+    // -> install -> reboot), the current phase with elapsed seconds, and the
+    // interactive backup / install / reboot controls. It opens the moment an
+    // install starts and drives every phase, so the flow never scatters as text
+    // under the release list. During the reboot a ping loop reloads the page as
+    // soon as the CCA is back online.
+    var INST_STEPS = ['download', 'verify', 'backup', 'install', 'reboot'];
+    var instOpen = false, instT0 = 0, instIv = null, pingIv = null, instStepCur = null;
+    function openInst(build) {
+      if (build != null && build !== '') setText('upd-install-build', build);
+      var v = $('inst-view'); if (!v) return;
+      if (!instOpen) { instOpen = true; v.hidden = false; document.body.classList.add('inst-lock'); }
     }
-    function hideFlash() {
-      if (flashEl) { flashEl.classList.remove('on'); }
-      if (flashIv) { clearInterval(flashIv); flashIv = null; }
+    function closeInst() {
+      var v = $('inst-view'); if (v) v.hidden = true;
+      instOpen = false; instStepCur = null;
+      document.body.classList.remove('inst-lock');
+      if (instIv) { clearInterval(instIv); instIv = null; }
       if (pingIv) { clearInterval(pingIv); pingIv = null; }
     }
-    function waitForDevice() {
-      showFlash(t('flash_reboot_title'), t('flash_reboot_msg'), t('flash_reboot_warn'));
+    function instStep(active) {
+      if (active !== instStepCur) { instStepCur = active; instT0 = Date.now(); }
+      var ai = INST_STEPS.indexOf(active);
+      Array.prototype.forEach.call(document.querySelectorAll('#inst-steps li'), function (li) {
+        var i = INST_STEPS.indexOf(li.getAttribute('data-step'));
+        li.className = i < ai ? 'done' : (i === ai ? 'active' : '');
+      });
+    }
+    function instWorking(msg) {
+      var el = $('upd-install-msg'); if (!el) return;
+      el.className = 'inst-msg working';
+      el.innerHTML = '<span class="spin"></span>' + esc(msg || '') + ' <span class="secs" id="instSecs">0s</span>';
+      if (!instIv) instIv = setInterval(function () { var s = $('instSecs'); if (s) s.textContent = Math.max(0, Math.round((Date.now() - instT0) / 1000)) + 's'; }, 1000);
+    }
+    function instMsg(msg, err) {
+      if (instIv) { clearInterval(instIv); instIv = null; }
+      var el = $('upd-install-msg'); if (!el) return;
+      el.className = 'inst-msg' + (err ? ' err' : '');
+      el.textContent = msg || '';
+    }
+    function startPing() {
+      instStep('reboot'); instWorking(t('flash_reboot_msg'));
       if (pingIv) { return; }
       pingIv = setInterval(function () {
         fetch(location.pathname + '?_=' + Date.now(), { cache: 'no-store', method: 'HEAD' })
@@ -2762,6 +2864,30 @@
     function fmtSize(b) { return b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.round(b / 1024) + ' KB'; }
     function schedule(ms) { clearTimeout(timer); timer = setTimeout(refresh, ms); }
 
+    function releaseRowHtml(r) {
+      var h = '<div class="upd-release-head"><strong>' + esc(r.build || r.tag) + '</strong> ';
+      if (r.signed === false) {
+        h += '<span class="badge warn">' + t('upd_unsigned') + '</span></div>';
+      } else {
+        h += '<span class="badge accent">' + t(r.type === 'patch' ? 'upd_patch' : 'upd_image') + '</span> ';
+        h += '<span class="badge ok">' + t('upd_signed') + '</span></div>';
+        h += '<p class="card-note">' + fmtSize(r.size);
+        if (r.type === 'patch') h += ' &middot; ' + t('upd_requires') + ' ' + esc(r.requires);
+        h += '</p>';
+        if (r.notes) h += '<p class="card-note">' + esc(r.notes) + '</p>';
+        h += '<div class="btn-row"><button type="button" class="btn accent" data-tag="' + esc(r.tag) + '"' +
+          (r.installable ? '' : ' disabled') + '>' + t(r.installable ? 'upd_fetch' : 'upd_not_installable') + '</button></div>';
+      }
+      return h;
+    }
+
+    function releaseRow(r) {
+      var row = document.createElement('div');
+      row.className = 'upd-release';
+      row.innerHTML = releaseRowHtml(r);
+      return row;
+    }
+
     function renderReleases(d) {
       var box = $('upd-releases');
       box.innerHTML = '';
@@ -2769,25 +2895,27 @@
       $('upd-current').textContent = d.current || '?';
       var list = (d.releases || []).filter(function (r) { return r.signed === false || r.newer; });
       note('upd-check-msg', list.length ? '' : t('upd_none'));
-      list.forEach(function (r) {
-        var row = document.createElement('div');
-        row.className = 'upd-release';
-        var h = '<div class="upd-release-head"><strong>' + esc(r.build || r.tag) + '</strong> ';
-        if (r.signed === false) {
-          h += '<span class="badge warn">' + t('upd_unsigned') + '</span></div>';
-        } else {
-          h += '<span class="badge accent">' + t(r.type === 'patch' ? 'upd_patch' : 'upd_image') + '</span> ';
-          h += '<span class="badge ok">' + t('upd_signed') + '</span></div>';
-          h += '<p class="card-note">' + fmtSize(r.size);
-          if (r.type === 'patch') h += ' &middot; ' + t('upd_requires') + ' ' + esc(r.requires);
-          h += '</p>';
-          if (r.notes) h += '<p class="card-note">' + esc(r.notes) + '</p>';
-          h += '<div class="btn-row"><button type="button" class="btn accent" data-tag="' + esc(r.tag) + '"' +
-            (r.installable ? '' : ' disabled') + '>' + t(r.installable ? 'upd_fetch' : 'upd_not_installable') + '</button></div>';
-        }
-        row.innerHTML = h;
-        box.appendChild(row);
+      if (!list.length) return;
+      box.appendChild(releaseRow(list[0]));
+      var older = list.slice(1);
+      if (!older.length) return;
+      var tog = document.createElement('button');
+      tog.type = 'button';
+      tog.className = 'upd-older-toggle';
+      tog.setAttribute('aria-expanded', 'false');
+      tog.innerHTML = '<span>' + t('upd_older') + ' (' + older.length + ')</span><span class="upd-older-chev">▾</span>';
+      var wrap = document.createElement('div');
+      wrap.className = 'upd-older-list';
+      wrap.hidden = true;
+      older.forEach(function (r) { wrap.appendChild(releaseRow(r)); });
+      tog.addEventListener('click', function () {
+        var open = wrap.hidden;
+        wrap.hidden = !open;
+        tog.setAttribute('aria-expanded', open ? 'true' : 'false');
+        tog.classList.toggle('open', open);
       });
+      box.appendChild(tog);
+      box.appendChild(wrap);
     }
 
     function check() {
@@ -2797,35 +2925,35 @@
         .then(function () { $('upd-check').disabled = false; doneLoading(); });
     }
 
+    var PH_STEP = { preparing_backup: 'backup', ready: 'backup', preflight: 'install', installing: 'install', verifying: 'install', installed: 'reboot', rebooting: 'reboot' };
     function renderInstaller(d) {
       inst = d;
-      var card = $('upd-install-card');
       var ph = d.phase || 'idle';
-      if (ph === 'idle' || ph === 'refused') { card.hidden = true; return; }
-      card.hidden = false;
-      $('upd-install-build').textContent = d.build || '';
-      if (BUSY_INS[ph]) { working('upd-install-msg', d.msg, 'i:' + ph); }
-      else { stopWorking('upd-install-msg'); note('upd-install-msg', d.msg, ph === 'error'); }
-      if (ph === 'installing' || ph === 'verifying') { showFlash(t('flash_install_title'), d.msg); }
-      else if (ph === 'rebooting') { waitForDevice(); }
-      else { hideFlash(); }
+      if (ph === 'idle' || ph === 'refused') { return; }
+      openInst(d.build || '');
+      if (ph === 'error') { instMsg(d.msg, true); }
+      else { instStep(PH_STEP[ph] || 'install'); if (BUSY_INS[ph]) { instWorking(d.msg); } else { instMsg(d.msg); } }
       var ready = ph === 'ready';
       $('upd-backup').hidden = !(ready && !d.backup_token);
       $('upd-backup-step').hidden = !(ready && d.backup_token);
       if (ready && d.backup_token) $('upd-backup-link').href = UPD + '?view=backup&token=' + encodeURIComponent(d.backup_token);
       $('upd-reboot').hidden = ph !== 'installed';
       $('upd-discard').hidden = !(ready || ph === 'error');
-      if (BUSY_INS[ph]) schedule(3000);
+      $('inst-close').hidden = ph !== 'error';
+      if (ph === 'rebooting') { startPing(); }
+      if (BUSY_INS[ph] && ph !== 'rebooting') schedule(3000);
     }
 
     function refresh() {
       getJSON('?view=status').then(function (s) {
         $('upd-current').textContent = s.current || '?';
-        var busy = !!BUSY_UPD[s.phase];
-        if (BUSY_UPD[s.phase]) { working('upd-fetch-msg', s.message, 'f:' + s.phase); }
-        else { stopWorking('upd-fetch-msg'); note('upd-fetch-msg', s.phase === 'idle' || s.phase === 'handed' ? '' : s.message, s.phase === 'error'); }
-        Array.prototype.forEach.call(document.querySelectorAll('#upd-releases button[data-tag]'), function (b) { b.disabled = b.disabled || busy; });
-        if (busy) { schedule(2000); return null; }
+        if (BUSY_UPD[s.phase]) {
+          openInst();
+          instStep(s.phase === 'downloading' ? 'download' : (s.phase === 'verifying' ? 'verify' : 'install'));
+          instWorking(s.message);
+          schedule(2000); return null;
+        }
+        if (s.phase === 'error' && instOpen) { instMsg(s.message, true); $('upd-discard').hidden = false; $('inst-close').hidden = false; }
         return getJSON('?view=install').then(renderInstaller);
       }).catch(function () { schedule(5000); }).then(doneLoading);
     }
@@ -2843,30 +2971,45 @@
       var b = ev.target.closest('button[data-tag]');
       if (!b || b.disabled) return;
       if (!confirm(t('upd_confirm_fetch').replace('{0}', b.getAttribute('data-tag')))) return;
+      openInst(b.getAttribute('data-tag').replace(/^v/, ''));
+      instStep('download'); instWorking(t('upd_checking'));
+      $('upd-discard').hidden = false; $('inst-close').hidden = true;
       post('action=fetch&tag=' + encodeURIComponent(b.getAttribute('data-tag'))).then(function (d) {
-        note('upd-fetch-msg', d.message, !d.ok);
-        schedule(1000);
-      });
+        if (d.ok === false) { instMsg(d.message, true); $('inst-close').hidden = false; return; }
+        schedule(800);
+      }).catch(function (e) { instMsg('Error: ' + e, true); $('inst-close').hidden = false; });
     });
-    $('upd-backup').addEventListener('click', function () { act('action=backup'); });
+    $('upd-backup').addEventListener('click', function () {
+      instStep('backup'); instWorking(t('upd_prepare_backup'));
+      post('action=backup').then(function (d) { if (d.ok === false) instMsg(d.message || d.msg, true); schedule(800); }).catch(function (e) { instMsg('Error: ' + e, true); });
+    });
     $('upd-saved').addEventListener('change', function () { $('upd-install').disabled = !this.checked; });
     $('upd-install').addEventListener('click', function () {
       if (!inst) return;
       if (!confirm(t('upd_confirm_install'))) return;
-      showFlash(t('flash_install_title'), t('flash_install_msg'));
+      instStep('install'); instWorking(t('flash_install_msg'));
+      $('upd-backup-step').hidden = true; $('upd-discard').hidden = true; $('inst-close').hidden = true;
       post('action=install&confirm=SAVED&hash=' + encodeURIComponent(inst.hash)).then(function (d) {
-        if (d.ok === false) { hideFlash(); note('upd-install-msg', d.message || d.msg, true); return; }
+        if (d.ok === false) { instMsg(d.message || d.msg, true); $('upd-discard').hidden = false; return; }
         schedule(800);
-      }).catch(function (e) { hideFlash(); note('upd-install-msg', 'Error: ' + e, true); });
+      }).catch(function (e) { instMsg('Error: ' + e, true); });
     });
     $('upd-reboot').addEventListener('click', function () {
       if (!confirm(t('upd_confirm_reboot'))) return;
+      $('upd-reboot').hidden = true;
       post('action=reboot').then(function (d) {
-        if (d.ok === false) { note('upd-install-msg', d.message || d.msg, true); return; }
-        waitForDevice();
-      }).catch(function () { waitForDevice(); });
+        if (d.ok === false) { instMsg(d.message || d.msg, true); $('upd-reboot').hidden = false; return; }
+        startPing();
+      }).catch(function () { startPing(); });
     });
-    $('upd-discard').addEventListener('click', function () { act('action=discard', 'upd_confirm_discard'); });
+    $('upd-discard').addEventListener('click', function () {
+      if (!confirm(t('upd_confirm_discard'))) return;
+      post('action=discard').then(function (d) {
+        if (d.ok === false) { instMsg(d.message || d.msg, true); return; }
+        closeInst(); schedule(800);
+      }).catch(function (e) { instMsg('Error: ' + e, true); });
+    });
+    $('inst-close').addEventListener('click', closeInst);
 
     refresh();
   }

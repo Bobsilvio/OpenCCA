@@ -12,8 +12,8 @@
   <link rel="manifest" href="manifest.json" crossorigin="use-credentials">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
-  <link rel="stylesheet" href="style.css?v=b062e8cc">
-  <script src="lang.js?v=05a4ef86"></script>
+  <link rel="stylesheet" href="style.css?v=961ae8d6">
+  <script src="lang.js?v=fcdff403"></script>
 </head>
 <body data-page="adv">
 
@@ -94,6 +94,96 @@
 
         <p class="card-note svc-warn addon-err" id="ftp-warn-note"></p>
       </div>
+    </section>
+
+    <section class="card" id="mqtt-card">
+      <div class="card-head"><h2 data-i18n="mqtt_title">MQTT publisher</h2></div>
+      <p class="card-note" data-i18n="mqtt_help">Publishes live plant data to an MQTT broker (such as Mosquitto on Home Assistant) using Home Assistant MQTT Discovery, so entities appear automatically without any custom integration.</p>
+      <p class="card-note svc-status" id="mqtt-status-text" data-i18n="checking">Checking...</p>
+
+      <div class="timing-grid">
+        <div class="timing-field">
+          <label class="field-label" for="mqtt-broker" data-i18n="mqtt_broker">Broker host</label>
+          <input class="field" id="mqtt-broker" type="text" inputmode="url" placeholder="192.168.1.10" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="timing-field">
+          <label class="field-label" for="mqtt-port" data-i18n="mqtt_port">Port</label>
+          <input class="field" id="mqtt-port" type="number" value="1883" min="1" max="65535">
+        </div>
+        <div class="timing-field">
+          <label class="field-label" for="mqtt-user" data-i18n="mqtt_user">Username</label>
+          <input class="field" id="mqtt-user" type="text" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="timing-field">
+          <label class="field-label" for="mqtt-pass" data-i18n="mqtt_pass">Password</label>
+          <input class="field" id="mqtt-pass" type="password" autocomplete="new-password" placeholder="••••••">
+        </div>
+        <div class="timing-field">
+          <label class="field-label" for="mqtt-prefix" data-i18n="mqtt_prefix">Topic prefix</label>
+          <input class="field" id="mqtt-prefix" type="text" value="opencca" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="timing-field">
+          <label class="field-label" for="mqtt-interval" data-i18n="mqtt_interval">Interval</label>
+          <select class="field" id="mqtt-interval">
+            <option value="10">10 s</option>
+            <option value="30" selected>30 s</option>
+            <option value="60">1 min</option>
+            <option value="120">2 min</option>
+            <option value="300">5 min</option>
+          </select>
+        </div>
+      </div>
+
+      <p class="field-label mqtt-scope-label" data-i18n="mqtt_data_scope">Data to publish</p>
+      <div class="mqtt-modes">
+        <label class="mqtt-mode" for="mqtt-mode-agg">
+          <input type="radio" name="mqtt-mode" id="mqtt-mode-agg" value="agg" checked>
+          <span class="mqtt-mode-card">
+            <span class="mqtt-mode-title" data-i18n="mqtt_mode_agg">Aggregate</span>
+            <span class="mqtt-mode-sub" data-i18n="mqtt_mode_agg_sub">5 entities</span>
+            <span class="mqtt-ent">
+              <span class="mqtt-ent-i">PV power</span>
+              <span class="mqtt-ent-i">Energy today</span>
+              <span class="mqtt-ent-i">Panels</span>
+              <span class="mqtt-ent-i">Best panel</span>
+              <span class="mqtt-ent-i">CPU temperature</span>
+            </span>
+          </span>
+        </label>
+        <label class="mqtt-mode" for="mqtt-mode-full">
+          <input type="radio" name="mqtt-mode" id="mqtt-mode-full" value="full">
+          <span class="mqtt-mode-card">
+            <span class="mqtt-mode-title" data-i18n="mqtt_mode_full">Aggregate + per-panel</span>
+            <span class="mqtt-mode-sub" data-i18n="mqtt_mode_full_sub">5 + 3 per panel</span>
+            <span class="mqtt-ent">
+              <span class="mqtt-ent-i" data-i18n="mqtt_ent_all">All aggregate entities</span>
+              <span class="mqtt-ent-i" data-i18n="mqtt_ent_pp">Each panel: power</span>
+              <span class="mqtt-ent-i" data-i18n="mqtt_ent_pv">Each panel: voltage</span>
+              <span class="mqtt-ent-i" data-i18n="mqtt_ent_pt">Each panel: temperature</span>
+            </span>
+          </span>
+        </label>
+      </div>
+
+      <div class="btn-row mqtt-save-row">
+        <button type="button" class="btn accent" id="mqtt-save" data-i18n="mqtt_save">Save configuration</button>
+      </div>
+      <p class="card-note" id="mqtt-msg"></p>
+
+      <div class="svc-row mqtt-svc-row">
+        <div class="svc-info"><span class="svc-name">MQTT</span></div>
+        <div class="svc-ctl">
+          <div class="btn-row" id="mqtt-buttons"></div>
+          <div class="svc-auto">
+            <span class="boot-label" data-i18n="autostart">Autostart</span>
+            <label class="toggle-label" for="mqtt-boot-toggle">
+              <input type="checkbox" id="mqtt-boot-toggle">
+              <span class="toggle-track"><i class="toggle-thumb"></i></span>
+            </label>
+          </div>
+        </div>
+      </div>
+      <p class="card-note svc-warn addon-err" id="mqtt-warn-note" data-i18n="mqtt_warn">Sends over plain MQTT (port 1883). Use only on a trusted LAN — the broker password travels unencrypted.</p>
     </section>
 
     <section class="card">
@@ -313,6 +403,6 @@
     </a>
   </nav>
 
-  <script src="app.js?v=10bf6a00"></script>
+  <script src="app.js?v=0fbc2ae2"></script>
 </body>
 </html>
