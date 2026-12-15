@@ -1,4 +1,6 @@
-# OpenCCA
+<div align="center">
+  <img src="docs/banner.svg" alt="OpenCCA" width="440">
+</div>
 
 Custom firmware for the Tigo CCA2 solar gateway, built on the vendor firmware
 **4.0.8-ct**. It gets you root, blocks Tigo's automatic firmware updates, and adds

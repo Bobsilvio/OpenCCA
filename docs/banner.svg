@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="150" viewBox="0 0 560 150" fill="none" role="img" aria-label="OpenCCA">
+  <!-- logo mark -->
+  <g transform="translate(-10,7) scale(0.27)">
+    <circle cx="256" cy="256" r="166" fill="none" stroke="#ffb300" stroke-width="54" stroke-linecap="round" stroke-dasharray="842 201" transform="rotate(-8 256 256)"/>
+    <g fill="#00e676">
+      <rect x="167" y="167" width="82" height="82" rx="20"/>
+      <rect x="263" y="167" width="82" height="82" rx="20"/>
+      <rect x="167" y="263" width="82" height="82" rx="20"/>
+      <rect x="263" y="263" width="82" height="82" rx="20"/>
+    </g>
+    <circle cx="378" cy="143" r="31" fill="#00e676"/>
+  </g>
+  <!-- wordmark -->
+  <text x="138" y="76" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="60" font-weight="800" letter-spacing="-1.5">
+    <tspan fill="#00c853">Open</tspan><tspan fill="#ffb300">CCA</tspan>
+  </text>
+  <text x="140" y="110" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="19" font-weight="500" fill="#7a8691">Root &amp; control for the Tigo CCA2 solar gateway</text>
+</svg>
