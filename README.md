@@ -97,9 +97,37 @@ newer than the installed one, shows the release notes, and installs the chosen
 one with an internal backup. New releases appear on the
 [Releases](https://github.com/Bobsilvio/OpenCCA/releases) page.
 
-## Disclaimer
+## Liability
 
-For authorized use on your own devices only.
+OpenCCA is free software provided **"as is", without any warranty**. You install
+and run it **at your own risk**. Modifying firmware can interrupt monitoring, void
+the manufacturer's warranty, or in the worst case leave the device unusable.
+OpenCCA installs with an internal backup and refuses unsafe operations, but the
+author accepts **no liability** for any damage, data loss or malfunction arising
+from its use. You are responsible for your own device and for complying with the
+rules that apply to you.
+
+## Legal basis
+
+OpenCCA is meant for the **owner** of a Tigo CCA2, to make it interoperate with
+their **own** software — reading the gateway's data into Home Assistant through
+the [tigosolar-local](https://github.com/Bobsilvio) integration — not to infringe
+anyone's rights.
+
+- **Interoperability.** In the EU, obtaining the information needed to make an
+  independently created program work together with another is covered by the
+  software interoperability exception: **Directive 2009/24/EC, Art. 6**,
+  transposed in Italy as **Art. 64-quater of Law 633/1941**. The Court of Justice
+  confirmed the lawful user may study and decompile a program, including to
+  correct faults affecting its operation (*Top System*, C-13/20).
+- **Access to your device's data.** The **EU Data Act (Regulation (EU)
+  2023/2854)**, applicable since 12 September 2025, gives the user of a connected
+  product the right to access — free of charge — the data the product generates
+  and to use it or share it with a third party of their choice: here, their own
+  Home Assistant.
+
+This is background information, **not legal advice**; rules differ by country and
+change over time. Check what applies to you.
 
 ---
 *made by Bobsilvio*
