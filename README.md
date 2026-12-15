@@ -172,6 +172,22 @@ How a release is checked on the CCA:
 The signature matters because the CCA's downloader does not verify HTTPS certificates: without it,
 anyone between the CCA and the internet could serve a fake firmware.
 
+### Manual dashboard package
+
+To try your own dashboard changes without waiting for a signed release, upload them from
+**Update → Update OpenCCA** as a `.tar.gz`. The dashboard source lives in this repo's
+[`dashboard/`](dashboard/) folder; base your package on it and keep the same layout
+(`index.html`, `app.js`, `cgi-bin/api.cgi`, …).
+
+```bash
+# from a copy of the dashboard files, pack the ones you changed — keep the folder layout
+tar czf opencca-dashboard.tar.gz index.html app.js cgi-bin/api.cgi
+```
+
+Only the files in the archive are replaced; everything else stays as installed. The archive must be
+at most 1 MB, and any package with symlinks, absolute paths or `..` is refused. **This upload is not
+signature-checked** — install only packages you built yourself.
+
 ### Vendor Tigo firmware
 
 Tigo's own updates are **not installed automatically**. In **Options** a toggle keeps them blocked
