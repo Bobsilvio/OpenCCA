@@ -2,20 +2,44 @@
   <img src="docs/banner.svg" alt="OpenCCA" width="440">
 </div>
 
-Custom firmware for the Tigo CCA2 solar gateway, built on the vendor firmware
-**4.0.8-ct**. It gets you root, blocks Tigo's automatic firmware updates, and adds
-a local dashboard, a signed update portal and optional add-ons — all on your own
-device, offline.
+<p align="center">
+  Custom firmware and local dashboard for the <b>Tigo CCA2</b> solar gateway.<br>
+  Your panel data on your own network, without depending on the Tigo cloud.
+</p>
 
-**Installer page:** https://bobsilvio.github.io/OpenCCA/ · **Releases:** https://github.com/Bobsilvio/OpenCCA/releases
+<p align="center">
+  <b>Installer page:</b> https://bobsilvio.github.io/OpenCCA/ ·
+  <b>Releases:</b> https://github.com/Bobsilvio/OpenCCA/releases
+</p>
 
 ---
 
+> [!WARNING]
+> This is an **unofficial** project. It is not affiliated with, endorsed or supported by Tigo Energy.
+> Installing custom firmware may void your warranty and, if done wrong, can leave the CCA unusable.
+> Read this page before you start, and keep the backups the tools make.
+
+## What OpenCCA does
+
+OpenCCA starts from the vendor firmware **4.0.8-ct** and adds:
+
+| Feature | Where | What it gives you |
+|---|---|---|
+| **Local dashboard** | `http://<cca-ip>:8080` | Live energy flow, per-panel data, history charts, diagnostics and settings. Works offline, installable as an app on phones (PWA), in English, Italian, German, French and Spanish. |
+| **Update portal** | Dashboard → *Update* | Downloads new OpenCCA releases from this repository. Every release is signed and checked on the device before anything is installed. |
+| **Vendor OTA control** | Dashboard → *Options* | Tigo's automatic updates are **blocked by default**. A toggle lets you allow them again — which reinstalls the stock Tigo firmware and removes OpenCCA — so your root is never lost silently. |
+| **Services** | Dashboard → *Options* | SSH, Telnet and a built-in FTP server, each with start/stop and start-at-boot, grouped in one place. |
+| **Add-ons** | Dashboard → *Add-ons* | Optional packages on a USB stick. Today: **Tailscale** for secure remote access, with a one-click login. |
+| **Panel password** | Dashboard → *Options* | Optional username and password for the whole dashboard. |
+| **Recovery service** | `http://<cca-ip>:8088` | Independent rescue page: reset credentials, diagnostics, guarded firmware install. Keeps working even if the dashboard breaks. |
+| **SSH access** | port 22 | Root shell enabled at boot. |
+| **LAN access to the stock pages** | port 80 | The original Tigo web pages also work from your home network, not only from Tigo's VPN. |
+
 ## The installer page: your choice
 
-Open the [installer page](https://bobsilvio.github.io/OpenCCA/) in **Chrome or
-Edge** (PC or Android), connect to the CCA over **Bluetooth**, and it first gets
-you **root access**. Then it lets you choose what to do next:
+Open the [installer page](https://bobsilvio.github.io/OpenCCA/) in **Chrome or Edge** (PC or
+Android), connect to the CCA over **Bluetooth**, and it first gets you **root access**. Then it lets
+you choose what to do next:
 
 ### ✅ Install OpenCCA (recommended)
 Custom firmware that protects your root access and adds management tools.
@@ -26,9 +50,6 @@ Custom firmware that protects your root access and adds management tools.
 - Local recovery: backup, restore, access management
 - SSH (and optionally Telnet) enabled on every boot
 
-Official Tigo updates are still downloaded, but never installed — until *you*
-choose to.
-
 ### ◻️ Don't install OpenCCA
 Keep the original Tigo firmware, with the root you just obtained.
 
@@ -38,29 +59,39 @@ Keep the original Tigo firmware, with the root you just obtained.
 - ✗ No OTA block, no dashboard, no recovery
 - ✗ Getting root back means repeating the whole procedure
 
-You pick on the page; nothing is installed without your confirmation, and either
-way the Tigo cloud key on your CCA is left untouched.
+You pick on the page; nothing is installed without your confirmation, and either way the Tigo cloud
+key on your CCA is left untouched.
 
----
+## How the CCA works
 
-## Latest release — v4.0.8-ct-2
+A few basics that avoid most mistakes.
 
-The newest signed image, from the [Releases](https://github.com/Bobsilvio/OpenCCA/releases) page:
+- **Hardware:** NXP i.MX6 (ARM), Linux, BusyBox. Model `CCA2_iMX6`.
+- **Firmware image:** a `.img` is the full contents of the application layer (`/mnt/ffs`). It never
+  touches the bootloader, kernel or base system.
+- **Nightly integrity check:** every night the CCA compares the installed files with a stored
+  checksum list and, if one differs, restores its last good image and reboots. OpenCCA keeps the
+  dashboard and its settings **out** of that list on purpose, so using the dashboard never triggers
+  a reset. After an OpenCCA install, the stored image is OpenCCA's own, so a reset restores OpenCCA,
+  not the vendor firmware.
 
-- Keeps the Tigo firmware download off the public dashboard
-- Reports **OTA capture mode** correctly (Tigo pushes are captured, not applied)
-- Adds update-package tooling for building signed releases
-
-Installs apply the image with an internal backup and **without reformatting** the
-flash, then reboot. If a safe overlay install is not possible, the installer
-refuses rather than reformatting.
-
----
+Builds are named **`4.0.8-ct-N`** (`-ct-1`, `-ct-2`, …). When Tigo releases a new base (say 4.0.9),
+the next OpenCCA build is rebuilt on top of it as `4.0.9-ct-1`.
 
 ## The dashboard
 
-Reachable at `http://<cca-ip>:8080` once OpenCCA is installed. Works offline,
-installable as a phone app (PWA), in English, Italian, German, French and Spanish.
+Reachable at `http://<cca-ip>:8080` once OpenCCA is installed. Works offline, installable as a phone
+app (PWA), in English, Italian, German, French and Spanish.
+
+| Tab | Content |
+|---|---|
+| **Overview** | Live power, energy flow (PV, grid, battery, home), today and total energy, best panel, string summary. |
+| **Panels** | Every optimizer with power, voltages, current, temperature and radio signal; search, ranking, underperforming panels. |
+| **Trend** | History charts per panel and per system, with drag-to-zoom and day selection. |
+| **Diagnostics** | Firmware, kernel, uptime, temperature, memory, flash, network and services. |
+| **Options** | Services (SSH, Telnet, FTP), vendor OTA control, local data access, cloud and Modbus timing, panel/root/web passwords, recovery link, reboot. |
+| **Add-ons** | Optional packages on a USB stick: Tailscale, with download, start/stop, start-at-boot and one-click login. |
+| **Update** | Firmware updates from this repository, and manual upload of dashboard files. |
 
 **Overview** — live energy flow at a glance:
 
@@ -74,11 +105,9 @@ installable as a phone app (PWA), in English, Italian, German, French and Spanis
 
 ![OpenCCA dashboard — Trend](docs/screenshots/trend.png)
 
-**Advanced** — diagnostics, access management and the signed update portal:
+**Options** — services, OTA control, access management and more:
 
-![OpenCCA dashboard — Advanced](docs/screenshots/advanced.png)
-
----
+![OpenCCA dashboard — Options](docs/screenshots/advanced.png)
 
 ## Access after install
 
@@ -87,49 +116,99 @@ installable as a phone app (PWA), in English, Italian, German, French and Spanis
 | Dashboard | 8080 | optional web password |
 | SSH | 22 | `root` |
 
-The default root and web password is `$olar`. Set your own on the installer page
-(leave the field empty to keep the default). The web password is also what the
-[tigosolar-local](https://github.com/Bobsilvio) Home Assistant integration uses
-to read data over port 80.
+The default root and web password is `$olar`. Set your own on the installer page (leave the field
+empty to keep the default), or later in **Options**. The web password is also what the
+[tigosolar-local](https://github.com/Bobsilvio) Home Assistant integration uses to read data over
+port 80. Every dashboard page shows a red warning until you change both defaults.
 
 ## Updating
 
-From the dashboard: **Update → Check for updates** lists the signed releases
-newer than the installed one, shows the release notes, and installs the chosen
-one with an internal backup. New releases appear on the
+From the dashboard: **Update → Check for updates** lists the signed releases newer than the installed
+one, shows the release notes, and installs the chosen one with an internal backup, **without
+reformatting** the flash, then reboots. If a safe overlay install is not possible, the installer
+refuses rather than reformatting. New releases appear on the
 [Releases](https://github.com/Bobsilvio/OpenCCA/releases) page.
+
+How a release is checked on the CCA:
+
+1. The CCA downloads a signed manifest from the release.
+2. It verifies the signature (ECDSA P-256) with the public key built into the firmware. **Unsigned
+   or altered manifests are refused.**
+3. It checks the version, file name, size and SHA-256 of the payload against the signed manifest.
+
+The signature matters because the CCA's downloader does not verify HTTPS certificates: without it,
+anyone between the CCA and the internet could serve a fake firmware.
+
+### Vendor Tigo firmware
+
+Tigo's own updates are **not installed automatically**. In **Options** a toggle keeps them blocked
+(the default) or allows them again — and allowing them lets the next original Tigo firmware install
+itself, which removes OpenCCA. Keep it blocked to stay on OpenCCA.
+
+## Security
+
+Read this before exposing anything.
+
+- **Default credentials.** The first install sets the root and web passwords to `$olar`, a public
+  password. Change both, in **Options** or on the recovery page. The new hashes are computed on the
+  CCA and never leave it.
+- **No Tigo keys in OpenCCA images.** Tigo's cloud client key is the same on every CCA. OpenCCA
+  images do not contain it: the installer keeps the copy already on your CCA.
+- **Updates keep your passwords.** When OpenCCA is already installed, an update keeps the passwords
+  you set. *Restore all access* brings back the default.
+- **Plain HTTP.** Ports 80, 8080 and 8088 use HTTP, so passwords travel unencrypted. Use them only at
+  home or through Tailscale. **Never forward these ports to the internet.**
+- **Cross-site requests.** Every dashboard action refuses requests coming from other websites, so a
+  malicious page cannot use your saved password.
+- **Port 8088 (recovery)** has no authentication by design — it is the rescue path. Anyone on your
+  network can use it. The built-in **FTP** add-on also has no password and is cleartext: it ships
+  off and should be used only on a trusted LAN.
+- **Signed updates.** Only releases signed with the project key are accepted by the update portal.
+
+## Recovery and troubleshooting
+
+| Problem | What to do |
+|---|---|
+| Dashboard (8080) not responding | Restart it over SSH, or use the recovery page on port 8088. |
+| Settings or dashboard files vanished overnight | The nightly check found a modified protected file and restored the backup image. Reinstall from a release instead of editing files on the device. |
+| Locked out of SSH | Recovery page on 8088 → reset SSH and passwords. |
+| Forgot the panel password | Clear it over SSH, or from the recovery page. |
+
+## Known limitations
+
+- Tested only on a **CCA2** with base firmware **4.0.8**.
+- Ports 80, 8080 and 8088 are plain HTTP; the manual dashboard upload and the recovery page have no
+  signature check (use them on a trusted network only).
+- Add-on downloads are not signed yet.
+- The dashboard needs a recent browser.
 
 ## Liability
 
-OpenCCA is free software provided **"as is", without any warranty**. You install
-and run it **at your own risk**. Modifying firmware can interrupt monitoring, void
-the manufacturer's warranty, or in the worst case leave the device unusable.
-OpenCCA installs with an internal backup and refuses unsafe operations, but the
-author accepts **no liability** for any damage, data loss or malfunction arising
-from its use. You are responsible for your own device and for complying with the
-rules that apply to you.
+OpenCCA is free software provided **"as is", without any warranty**. You install and run it **at your
+own risk**. Modifying firmware can interrupt monitoring, void the manufacturer's warranty, or in the
+worst case leave the device unusable. OpenCCA installs with an internal backup and refuses unsafe
+operations, but the author accepts **no liability** for any damage, data loss or malfunction arising
+from its use. You are responsible for your own device and for complying with the rules that apply to
+you.
 
 ## Legal basis
 
-OpenCCA is meant for the **owner** of a Tigo CCA2, to make it interoperate with
-their **own** software — reading the gateway's data into Home Assistant through
-the [tigosolar-local](https://github.com/Bobsilvio) integration — not to infringe
-anyone's rights.
+OpenCCA is meant for the **owner** of a Tigo CCA2, to make it interoperate with their **own**
+software — reading the gateway's data into Home Assistant through the
+[tigosolar-local](https://github.com/Bobsilvio) integration — not to infringe anyone's rights.
 
-- **Interoperability.** In the EU, obtaining the information needed to make an
-  independently created program work together with another is covered by the
-  software interoperability exception: **Directive 2009/24/EC, Art. 6**,
-  transposed in Italy as **Art. 64-quater of Law 633/1941**. The Court of Justice
-  confirmed the lawful user may study and decompile a program, including to
-  correct faults affecting its operation (*Top System*, C-13/20).
-- **Access to your device's data.** The **EU Data Act (Regulation (EU)
-  2023/2854)**, applicable since 12 September 2025, gives the user of a connected
-  product the right to access — free of charge — the data the product generates
-  and to use it or share it with a third party of their choice: here, their own
-  Home Assistant.
+- **Interoperability.** In the EU, obtaining the information needed to make an independently created
+  program work together with another is covered by the software interoperability exception:
+  **Directive 2009/24/EC, Art. 6**, transposed in Italy as **Art. 64-quater of Law 633/1941**. The
+  Court of Justice confirmed the lawful user may study and decompile a program, including to correct
+  faults affecting its operation (*Top System*, C-13/20).
+- **Access to your device's data.** The **EU Data Act (Regulation (EU) 2023/2854)**, applicable since
+  12 September 2025, gives the user of a connected product the right to access — free of charge — the
+  data the product generates and to use it or share it with a third party of their choice: here,
+  their own Home Assistant.
 
-This is background information, **not legal advice**; rules differ by country and
-change over time. Check what applies to you.
+This is background information, **not legal advice**; rules differ by country and change over time.
+Check what applies to you.
 
 ---
 *made by Bobsilvio*
