@@ -294,6 +294,14 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
 .btn-install.go-green{background:linear-gradient(135deg,#00c853,#00e676);color:#000;box-shadow:0 4px 20px rgba(0,230,118,.25)}
 .btn-install.go-green:hover:not(:disabled){box-shadow:0 6px 28px rgba(0,230,118,.35);transform:translateY(-1px)}
 .btn-install.go-amber{background:linear-gradient(135deg,#ff8f00,#ffab00);color:#000;box-shadow:0 4px 20px rgba(255,171,0,.2)}
+.ota-state{margin:4px 0 12px}
+.ota-badge{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:20px;font-size:13px;font-weight:600}
+.ota-badge::before{content:'';width:8px;height:8px;border-radius:50%;background:currentColor}
+.ota-badge.blocked{background:rgba(0,230,118,.12);color:var(--green)}
+.ota-badge.active{background:rgba(255,171,0,.14);color:var(--amber)}
+.ota-badge.absent,.ota-badge.unknown{background:rgba(255,255,255,.05);color:var(--dim)}
+.ota-badge.checking{background:rgba(255,255,255,.05);color:var(--dim)}
+.ota-badge.checking::before{animation:pulse 1.2s infinite}
 .btn-install.go-neutral{background:var(--surface-solid);color:var(--dim);box-shadow:none;border:1px solid var(--border)}
 .btn-install.go-amber:hover:not(:disabled){box-shadow:0 6px 28px rgba(255,171,0,.3);transform:translateY(-1px)}
 
@@ -600,6 +608,18 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
     <div class="result-box" id="resultAction"></div>
   </div>
 
+  <!-- Vendor OTA block (status-aware, works on OpenCCA firmware) -->
+  <div class="card c-amber fade-in" id="cardOta">
+    <h2>
+      <svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="var(--amber)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      <span data-i18n="ota_title">Aggiornamenti ufficiali Tigo</span>
+    </h2>
+    <p class="card-note" data-i18n="ota_note">Blocca gli aggiornamenti automatici del firmware Tigo, così il root e OpenCCA non si perdono. Puoi riattivarli quando vuoi.</p>
+    <div class="ota-state" id="otaState"><span class="ota-badge checking" data-i18n="ota_checking">Controllo stato…</span></div>
+    <div class="btn-row"><button class="btn btn-o hidden" id="btnOta" onclick="toggleOta()"></button></div>
+    <div class="result-box" id="resultOta"></div>
+  </div>
+
 </div>
 
 <!-- ═══════════ LOG ═══════════ -->
@@ -691,6 +711,22 @@ it: {
   warn_skip: 'Senza OpenCCA il CCA riceve gli aggiornamenti Tigo normalmente. Il prossimo aggiornamento sovrascrive SSH e ogni modifica: <strong>il root viene perso</strong>. Potrai rifare la procedura via Bluetooth in qualsiasi momento.',
   btn_install: 'Installa OpenCCA',
   btn_choose: 'Scegli un’opzione qui sopra',
+  ota_title: 'Aggiornamenti ufficiali Tigo',
+  ota_note: 'Blocca gli aggiornamenti automatici del firmware Tigo, così il root e OpenCCA non si perdono. Puoi riattivarli quando vuoi.',
+  ota_checking: 'Controllo stato…',
+  ota_blocked: 'Aggiornamenti Tigo bloccati',
+  ota_active: 'Aggiornamenti Tigo attivi',
+  ota_absent: 'Blocco non disponibile su questo firmware',
+  ota_unknown: 'Stato non leggibile',
+  ota_btn_block: 'Blocca aggiornamenti Tigo',
+  ota_btn_allow: 'Riattiva aggiornamenti Tigo',
+  ota_btn_confirm: 'Conferma riattivazione',
+  ota_btn_retry: 'Controlla di nuovo',
+  ota_absent_hint: 'Per bloccare gli aggiornamenti Tigo installa OpenCCA: il blocco è incluso.',
+  ota_allow_warn: 'Attenzione: riattivando, il prossimo firmware ufficiale Tigo verrà installato e rimuoverà OpenCCA e il root. Premi di nuovo per confermare.',
+  ota_done_block: 'Fatto: gli aggiornamenti Tigo sono bloccati.',
+  ota_done_allow: 'Fatto: gli aggiornamenti Tigo sono riattivati. Il prossimo firmware Tigo si installerà.',
+  ota_fail: 'Operazione non riuscita sul CCA.',
   btn_skip: 'Ho capito, prosegui senza OpenCCA',
   result_done: '--- FATTO ---\nOpenCCA installato. Il CCA si riavvia.\n\nDopo il riavvio:\n  Dashboard → http://{ip}:8080\n  Recovery  → http://{ip}:8088',
   result_skip: 'Root completato senza OpenCCA.\n\nSSH attivo: ssh root@{ip}\nPassword: {pwd}\n\nATTENZIONE: al prossimo aggiornamento firmware Tigo il root viene perso.\nPotrai rifare la procedura via Bluetooth in qualsiasi momento.',
@@ -705,6 +741,9 @@ it: {
   log_channel: 'Canale pronto',
   log_connected_banner: '=== CONNESSO ===',
   log_scan_cancel: 'Scan annullato',
+  log_ota_block: 'Blocco aggiornamenti Tigo…',
+  log_ota_allow: 'Riattivazione aggiornamenti Tigo…',
+  log_ota_ok: 'OTA Tigo aggiornato',
   btn_scan_all: 'Il CCA non compare? Mostra tutti i dispositivi Bluetooth',
   log_scan_all: 'Ricerca di tutti i dispositivi: scegli quello con il numero di serie del CCA (inizia con 04C05B).',
   log_disconnected: 'BLE disconnesso',
@@ -809,6 +848,22 @@ en: {
   warn_skip: 'Without OpenCCA the CCA receives Tigo updates normally. The next update overwrites SSH and every change: <strong>root is lost</strong>. You can redo the procedure via Bluetooth at any time.',
   btn_install: 'Install OpenCCA',
   btn_choose: 'Pick an option above',
+  ota_title: 'Official Tigo updates',
+  ota_note: 'Block the automatic Tigo firmware updates so root and OpenCCA are not lost. You can re-enable them whenever you want.',
+  ota_checking: 'Checking status…',
+  ota_blocked: 'Tigo updates blocked',
+  ota_active: 'Tigo updates active',
+  ota_absent: 'Blocking not available on this firmware',
+  ota_unknown: 'Status unreadable',
+  ota_btn_block: 'Block Tigo updates',
+  ota_btn_allow: 'Re-enable Tigo updates',
+  ota_btn_confirm: 'Confirm re-enable',
+  ota_btn_retry: 'Check again',
+  ota_absent_hint: 'To block Tigo updates, install OpenCCA: the block is included.',
+  ota_allow_warn: 'Warning: re-enabling lets the next official Tigo firmware install and remove OpenCCA and root. Press again to confirm.',
+  ota_done_block: 'Done: Tigo updates are blocked.',
+  ota_done_allow: 'Done: Tigo updates are re-enabled. The next Tigo firmware will install.',
+  ota_fail: 'The operation failed on the CCA.',
   btn_skip: 'I understand, continue without OpenCCA',
   result_done: '--- DONE ---\nOpenCCA installed. The CCA is rebooting.\n\nAfter reboot:\n  Dashboard → http://{ip}:8080\n  Recovery  → http://{ip}:8088',
   result_skip: 'Root completed without OpenCCA.\n\nSSH active: ssh root@{ip}\nPassword: {pwd}\n\nWARNING: the next Tigo firmware update will remove root.\nYou can redo the procedure via Bluetooth at any time.',
@@ -823,6 +878,9 @@ en: {
   log_channel: 'Channel ready',
   log_connected_banner: '=== CONNECTED ===',
   log_scan_cancel: 'Scan cancelled',
+  log_ota_block: 'Blocking Tigo updates…',
+  log_ota_allow: 'Re-enabling Tigo updates…',
+  log_ota_ok: 'Tigo OTA updated',
   btn_scan_all: 'CCA not listed? Show all Bluetooth devices',
   log_scan_all: 'Scanning all devices: pick the one named after the CCA serial number (starts with 04C05B).',
   log_disconnected: 'BLE disconnected',
@@ -861,7 +919,7 @@ en: {
 };
 
 /* Page revision: bump on every change to this page (YYYY.MM.DD.N). */
-var PAGE_REV = '2026.12.16.6';
+var PAGE_REV = '2026.12.16.7';
 
 var curLang = 'it';
 
@@ -1013,6 +1071,8 @@ function advanceTo(n) {
 
 function resetWizard() {
   currentChoice = '';
+  otaMode = null; otaConfirm = false;
+  renderOta();
   ['cardAccess','cardPwd','cardChoice'].forEach(function(id){ document.getElementById(id).classList.add('hidden'); });
   document.getElementById('cardInfo').classList.remove('hidden');
   ['resultDeviceInfo','resultAccess','resultPwd','resultAction'].forEach(function(id){
@@ -1093,6 +1153,7 @@ function scanForCca(all) {
     document.getElementById('statusDevice').textContent = name;
     showConnectedView(name);
     log(t('log_connected_banner'), 'info');
+    loadOtaStatus();
   }).catch(function(err) {
     if (err.name === 'NotFoundError') {
       log(t('log_scan_cancel'), 'warn');
@@ -1288,6 +1349,73 @@ function doAction() {
     showResult('resultAction', t('result_skip').replace('{pwd}', pwd).replace(/\{ip\}/g, ip));
     log(t('log_root_ok'), 'info');
   }
+}
+
+/* ─── Vendor OTA block (status-aware) ─── */
+var otaMode = null;      /* 'block' | 'allow' | 'absent' | 'unknown' | null (checking) */
+var otaConfirm = false;  /* second click confirms the destructive re-enable */
+
+function loadOtaStatus() {
+  if (!connected) return;
+  otaMode = null; otaConfirm = false; renderOta();
+  var probe = 'cmd=X;{ grep -q "^OPENCCA_SWUD=" /etc/rc.swud 2>/dev/null || grep -q "^OPENCCA_SWUD=" /mnt/ffs/etc/rc.swud 2>/dev/null; } && { m=$(sed -n "s/^MODE=//p" /mnt/ffs/etc/opencca-ota.conf 2>/dev/null | head -n 1); [ "$m" = allow ] && echo OTAST=allow || echo OTAST=block; } || echo OTAST=absent #';
+  sendRawBle(probe).then(function(r) {
+    var m = /OTAST=(block|allow|absent)/.exec(r || '');
+    otaMode = m ? m[1] : 'unknown';
+    renderOta();
+  }).catch(function() { otaMode = 'unknown'; renderOta(); });
+}
+
+function renderOta() {
+  var badge = document.getElementById('otaState'), btn = document.getElementById('btnOta'), res = document.getElementById('resultOta');
+  if (!badge || !btn) return;
+  res.classList.remove('show'); res.textContent = '';
+  function setBadge(cls, key) { badge.innerHTML = '<span class="ota-badge ' + cls + '">' + t(key) + '</span>'; }
+  if (otaMode === null) { setBadge('checking', 'ota_checking'); btn.classList.add('hidden'); return; }
+  if (otaMode === 'block') {
+    setBadge('blocked', 'ota_blocked');
+    btn.className = 'btn btn-r'; btn.classList.remove('hidden');
+    btn.textContent = otaConfirm ? t('ota_btn_confirm') : t('ota_btn_allow');
+  } else if (otaMode === 'allow') {
+    setBadge('active', 'ota_active');
+    btn.className = 'btn btn-g'; btn.classList.remove('hidden');
+    btn.textContent = t('ota_btn_block');
+  } else if (otaMode === 'absent') {
+    setBadge('absent', 'ota_absent');
+    btn.classList.add('hidden');
+    res.textContent = t('ota_absent_hint'); res.classList.add('show');
+  } else { /* unknown */
+    setBadge('unknown', 'ota_unknown');
+    btn.className = 'btn btn-a'; btn.classList.remove('hidden');
+    btn.textContent = t('ota_btn_retry');
+  }
+}
+
+function toggleOta() {
+  if (!connected) return;
+  if (otaMode === 'unknown') { loadOtaStatus(); return; }
+  if (otaMode === 'block' && !otaConfirm) {
+    otaConfirm = true;
+    document.getElementById('btnOta').textContent = t('ota_btn_confirm');
+    var res = document.getElementById('resultOta'); res.textContent = t('ota_allow_warn'); res.classList.add('show');
+    return;
+  }
+  var target = (otaMode === 'block') ? 'allow' : 'block';
+  var btn = document.getElementById('btnOta'); btn.disabled = true;
+  var cmd = 'cmd=X;printf "MODE=' + target + '\\n" > /mnt/ffs/etc/opencca-ota.conf && sync && echo OTA_DONE || echo OTA_FAIL #';
+  log(target === 'block' ? t('log_ota_block') : t('log_ota_allow'), 'info');
+  sendRawBle(cmd).then(function(r) {
+    var res = document.getElementById('resultOta');
+    if (/OTA_DONE/.test(r || '')) {
+      otaMode = target; otaConfirm = false; renderOta();
+      res.textContent = t(target === 'block' ? 'ota_done_block' : 'ota_done_allow'); res.classList.add('show');
+      log(t('log_ota_ok'), 'info');
+    } else {
+      res.textContent = t('ota_fail'); res.classList.add('show');
+      log('OTA: ' + (r || '').slice(0, 80), 'warn');
+    }
+    btn.disabled = false;
+  }).catch(function(err) { document.getElementById('btnOta').disabled = false; log('Error: ' + err.message, 'err'); });
 }
 
 /* ─── Browser compatibility ─── */
