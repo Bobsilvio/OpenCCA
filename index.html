@@ -175,7 +175,7 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
 .btn-cta svg{width:20px;height:20px}
 
 
-.conn-head{background:linear-gradient(135deg,rgba(0,230,118,.06),rgba(0,230,118,.02));
+.conn-head{scroll-margin-top:64px;background:linear-gradient(135deg,rgba(0,230,118,.06),rgba(0,230,118,.02));
   border:1px solid rgba(0,230,118,.15);border-radius:var(--radius);padding:16px;margin:12px 0 16px;text-align:center;
   box-shadow:0 0 40px rgba(0,230,118,.05)}
 .conn-head h2{font-size:17px;font-weight:700;color:var(--green);display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:2px}
@@ -191,7 +191,7 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
 .status-label{font-size:12px;font-weight:600;flex:1}
 .status-name{font-size:11px;color:var(--dim)}
 
-.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:10px;
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:10px;scroll-margin-top:64px;
   -webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);transition:all .2s;position:relative;overflow:hidden}
 .card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;opacity:0;transition:opacity .2s}
 .card:hover{border-color:var(--border-hi)}
@@ -292,6 +292,7 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
 .btn-install.go-green{background:linear-gradient(135deg,#00c853,#00e676);color:#000;box-shadow:0 4px 20px rgba(0,230,118,.25)}
 .btn-install.go-green:hover:not(:disabled){box-shadow:0 6px 28px rgba(0,230,118,.35);transform:translateY(-1px)}
 .btn-install.go-amber{background:linear-gradient(135deg,#ff8f00,#ffab00);color:#000;box-shadow:0 4px 20px rgba(255,171,0,.2)}
+.btn-install.go-neutral{background:var(--surface-solid);color:var(--dim);box-shadow:none;border:1px solid var(--border)}
 .btn-install.go-amber:hover:not(:disabled){box-shadow:0 6px 28px rgba(255,171,0,.3);transform:translateY(-1px)}
 
 /* ─── Steps indicator ─── */
@@ -501,7 +502,7 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
   </div>
 
   <!-- 2. SSH -->
-  <div class="card c-green fade-in" id="cardAccess">
+  <div class="card c-green fade-in hidden" id="cardAccess">
     <h2>
       <svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2" stroke-linecap="round"><path d="M4 17l6-6-6-6M12 19h8"/></svg>
       <span data-i18n="step2_title">2. Abilita accesso remoto</span>
@@ -512,7 +513,7 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
   </div>
 
   <!-- 3. Password Root -->
-  <div class="card c-amber fade-in" id="cardPwd">
+  <div class="card c-amber fade-in hidden" id="cardPwd">
     <h2>
       <svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="var(--amber)" stroke-width="2" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
       <span data-i18n="step3_title">3. Password root</span>
@@ -525,7 +526,7 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
   </div>
 
   <!-- 4. Scelta: OpenCCA o solo root -->
-  <div class="card c-blue fade-in" id="cardChoice">
+  <div class="card c-blue fade-in hidden" id="cardChoice">
     <h2>
       <svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
       <span data-i18n="step4_title">4. Scegli cosa installare</span>
@@ -567,7 +568,7 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
         <div class="rel-info" id="relInfo"><span class="rel-loading" data-i18n="rel_loading">Controllo ultima release...</span></div>
       </div>
 
-      <div class="choice choice-b selected" id="optSkip" onclick="selectChoice('b')">
+      <div class="choice choice-b" id="optSkip" onclick="selectChoice('b')">
         <div class="choice-radio"></div>
         <span class="tag" data-i18n="tag_root">Solo root</span>
         <h3 data-i18n="choice_b_title">Non installare OpenCCA</h3>
@@ -581,16 +582,15 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
         </ul>
       </div>
 
-      <div class="warn-box" id="warnSkip">
+      <div class="warn-box hidden" id="warnSkip">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
         <span data-i18n="warn_skip">Senza OpenCCA il CCA riceve gli aggiornamenti Tigo normalmente.
         Il prossimo aggiornamento sovrascrive SSH e ogni modifica: <strong>il root viene perso</strong>.
         Potrai rifare la procedura via Bluetooth in qualsiasi momento.</span>
       </div>
 
-      <button class="btn-install go-amber" id="btnAction" onclick="doAction()">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>
-        <span data-i18n="btn_skip">Ho capito, prosegui senza OpenCCA</span>
+      <button class="btn-install go-neutral" id="btnAction" onclick="doAction()" disabled>
+        <span data-i18n="btn_choose">Scegli un'opzione qui sopra</span>
       </button>
 
     </div>
@@ -688,6 +688,7 @@ it: {
   choice_b_5: '&#10007; Per riavere il root dovrai rifare questa procedura',
   warn_skip: 'Senza OpenCCA il CCA riceve gli aggiornamenti Tigo normalmente. Il prossimo aggiornamento sovrascrive SSH e ogni modifica: <strong>il root viene perso</strong>. Potrai rifare la procedura via Bluetooth in qualsiasi momento.',
   btn_install: 'Installa OpenCCA',
+  btn_choose: 'Scegli un’opzione qui sopra',
   btn_skip: 'Ho capito, prosegui senza OpenCCA',
   result_done: '--- FATTO ---\nOpenCCA installato. Il CCA si riavvia.\n\nDopo il riavvio:\n  Dashboard → http://{ip}:8080\n  Recovery  → http://{ip}:8088',
   result_skip: 'Root completato senza OpenCCA.\n\nSSH attivo: ssh root@{ip}\nPassword: {pwd}\n\nATTENZIONE: al prossimo aggiornamento firmware Tigo il root viene perso.\nPotrai rifare la procedura via Bluetooth in qualsiasi momento.',
@@ -805,6 +806,7 @@ en: {
   choice_b_5: '&#10007; To regain root you will need to redo this procedure',
   warn_skip: 'Without OpenCCA the CCA receives Tigo updates normally. The next update overwrites SSH and every change: <strong>root is lost</strong>. You can redo the procedure via Bluetooth at any time.',
   btn_install: 'Install OpenCCA',
+  btn_choose: 'Pick an option above',
   btn_skip: 'I understand, continue without OpenCCA',
   result_done: '--- DONE ---\nOpenCCA installed. The CCA is rebooting.\n\nAfter reboot:\n  Dashboard → http://{ip}:8080\n  Recovery  → http://{ip}:8088',
   result_skip: 'Root completed without OpenCCA.\n\nSSH active: ssh root@{ip}\nPassword: {pwd}\n\nWARNING: the next Tigo firmware update will remove root.\nYou can redo the procedure via Bluetooth at any time.',
@@ -856,7 +858,7 @@ en: {
 };
 
 /* Page revision: bump on every change to this page (YYYY.MM.DD.N). */
-var PAGE_REV = '2026.12.16.2';
+var PAGE_REV = '2026.12.16.4';
 
 var curLang = 'it';
 
@@ -932,7 +934,7 @@ var device = null, server = null, writeChar = null, notifyChar = null;
 var connected = false, requestNum = 1, sessionKey = '';
 var respBuffer = '', respReady = false, respResolve = null, respTimeout = null;
 var logLines = 0;
-var currentChoice = 'b', deviceIp = '';
+var currentChoice = '', deviceIp = '';
 var currentStep = 1;
 
 var preConnect  = document.getElementById('preConnect');
@@ -975,26 +977,55 @@ var SVG_DOWNLOAD = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" 
 var SVG_CHECK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>';
 
 function selectChoice(c) {
-  if (c === 'a') return;
-  currentChoice = c;
-  document.getElementById('optOpenCCA').classList.toggle('selected', c === 'a');
-  document.getElementById('optSkip').classList.toggle('selected', c === 'b');
-  document.getElementById('warnSkip').classList.toggle('hidden', c === 'a');
   var btn = document.getElementById('btnAction');
-  if (c === 'a') {
-    btn.className = 'btn-install go-green';
-    btn.innerHTML = SVG_DOWNLOAD + ' <span data-i18n="btn_install">' + t('btn_install') + '</span>';
-  } else {
+  if (c === 'a') return; /* "coming soon": not selectable yet */
+  currentChoice = c;
+  document.getElementById('optOpenCCA').classList.remove('selected');
+  document.getElementById('optSkip').classList.toggle('selected', c === 'b');
+  document.getElementById('warnSkip').classList.toggle('hidden', c !== 'b');
+  if (c === 'b') {
+    btn.disabled = false;
     btn.className = 'btn-install go-amber';
     btn.innerHTML = SVG_CHECK + ' <span data-i18n="btn_skip">' + t('btn_skip') + '</span>';
+  } else {
+    btn.disabled = true;
+    btn.className = 'btn-install go-neutral';
+    btn.innerHTML = '<span data-i18n="btn_choose">' + t('btn_choose') + '</span>';
   }
+}
+
+/* Wizard: one card at a time. Reveal step n's card and bring it into view. */
+var STEP_CARDS = { 1: 'cardInfo', 2: 'cardAccess', 3: 'cardPwd', 4: 'cardChoice' };
+function advanceTo(n) {
+  updateSteps(n);
+  var card = document.getElementById(STEP_CARDS[n]);
+  if (card) {
+    card.classList.remove('hidden');
+    try { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch(e) { card.scrollIntoView(); }
+  }
+}
+
+function resetWizard() {
+  currentChoice = '';
+  ['cardAccess','cardPwd','cardChoice'].forEach(function(id){ document.getElementById(id).classList.add('hidden'); });
+  document.getElementById('cardInfo').classList.remove('hidden');
+  ['resultDeviceInfo','resultAccess','resultPwd','resultAction'].forEach(function(id){
+    var el = document.getElementById(id); if (el) { el.textContent = ''; el.classList.remove('show'); }
+  });
+  document.getElementById('inputPwd').value = '';
+  document.getElementById('optSkip').classList.remove('selected');
+  document.getElementById('warnSkip').classList.add('hidden');
+  enableActions();
+  selectChoice('');
+  updateSteps(1);
 }
 
 function showConnectedView(name) {
   document.getElementById('connDeviceName').textContent = name;
   preConnect.classList.add('hidden');
   postConnect.classList.remove('hidden');
-  updateSteps(1);
+  resetWizard();
+  try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch(e) { window.scrollTo(0, 0); }
 }
 
 function showDisconnectedView() {
@@ -1169,7 +1200,11 @@ function showResult(id, text) {
 
 var allBtns = ['btnDeviceInfo','btnAccess','btnSetPwd','btnAction'];
 function disableActions() { allBtns.forEach(function(id) { var el = document.getElementById(id); if (el) el.disabled = true; }); }
-function enableActions() { allBtns.forEach(function(id) { var el = document.getElementById(id); if (el) el.disabled = false; }); }
+function enableActions() {
+  allBtns.forEach(function(id) { if (id !== 'btnAction') { var el = document.getElementById(id); if (el) el.disabled = false; } });
+  /* The final button stays disabled until the user picks an option. */
+  document.getElementById('btnAction').disabled = !currentChoice;
+}
 
 document.getElementById('btnDeviceInfo').addEventListener('click', function() {
   if (!connected) return;
@@ -1183,7 +1218,7 @@ document.getElementById('btnDeviceInfo').addEventListener('click', function() {
       log(t('log_session_na'), 'warn'); return null;
     });
   }).then(function() {
-    updateSteps(2);
+    advanceTo(2);
     enableActions();
   }).catch(function(err) { log('Error: ' + err.message, 'err'); enableActions(); });
 });
@@ -1196,7 +1231,7 @@ document.getElementById('btnAccess').addEventListener('click', function() {
     showResult('resultAccess', result);
     var ok = result.indexOf('ACCESS_OK') >= 0;
     log(ok ? t('log_ssh_ok') : 'Response: ' + result.slice(0, 100), ok ? 'info' : 'warn');
-    if (ok) updateSteps(3);
+    if (ok) advanceTo(3);
     enableActions();
   }).catch(function(err) { log('Error: ' + err.message, 'err'); enableActions(); });
 });
@@ -1210,13 +1245,13 @@ document.getElementById('btnSetPwd').addEventListener('click', function() {
     showResult('resultPwd', result);
     var ok = result.indexOf('PWD_SET_OK') >= 0;
     log(ok ? t('log_pwd_ok') : 'Response: ' + result.slice(0, 100), ok ? 'info' : 'warn');
-    if (ok) updateSteps(4);
+    if (ok) advanceTo(4);
     enableActions();
   }).catch(function(err) { log('Error: ' + err.message, 'err'); enableActions(); });
 });
 
 function doAction() {
-  if (!connected) return;
+  if (!connected || !currentChoice) return;
   if (currentChoice === 'a') {
     var cmd = 'wget -O /tmp/mod.sh https://raw.githubusercontent.com/Bobsilvio/OpenCCA/main/mod.sh && sh /tmp/mod.sh';
     disableActions();
