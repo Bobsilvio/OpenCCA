@@ -127,6 +127,36 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
 .compat-table tr.row-no:hover{opacity:.7}
 .compat-ios{margin-top:8px;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:rgba(255,82,82,.06);border:1px solid rgba(255,82,82,.12);font-size:11.5px;color:var(--red)}
 .compat-ios svg{width:16px;height:16px;flex-shrink:0}
+.compat-result{display:flex;align-items:flex-start;gap:12px;padding:12px;border-radius:var(--radius-sm);border:1px solid var(--border);background:rgba(255,255,255,.02)}
+.compat-result .cr-ico{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;background:rgba(255,255,255,.05);color:var(--dim)}
+.compat-result .cr-ico svg{width:18px;height:18px}
+.compat-result .cr-title{font-weight:700;font-size:15px;line-height:1.3}
+.compat-result .cr-detail{font-size:13px;color:var(--dim);line-height:1.5;margin-top:2px}
+.compat-result .cr-detail strong{color:var(--text)}
+.compat-result .cr-env{font-size:11.5px;color:var(--muted);margin-top:4px}
+.compat-result.ok{border-color:rgba(0,230,118,.25);background:rgba(0,230,118,.05)}
+.compat-result.ok .cr-ico{background:rgba(0,230,118,.12);color:var(--green)}
+.compat-result.ok .cr-title{color:var(--green)}
+.compat-result.warn{border-color:rgba(255,171,0,.28);background:rgba(255,171,0,.05)}
+.compat-result.warn .cr-ico{background:rgba(255,171,0,.12);color:var(--amber)}
+.compat-result.warn .cr-title{color:var(--amber)}
+.compat-result.no{border-color:rgba(255,82,82,.28);background:rgba(255,82,82,.05)}
+.compat-result.no .cr-ico{background:rgba(255,82,82,.12);color:var(--red)}
+.compat-result.no .cr-title{color:var(--red)}
+.compat-list{margin-top:10px}
+.compat-list summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--dim);padding:6px 0;list-style:none;display:flex;align-items:center;gap:6px;user-select:none}
+.compat-list summary::-webkit-details-marker{display:none}
+.compat-list summary::before{content:'';width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .2s;margin-right:2px}
+.compat-list[open] summary::before{transform:rotate(45deg)}
+.compat-list summary:hover{color:var(--text)}
+.compat-list .compat-intro{font-size:.85em;color:var(--dim);margin:4px 0 10px;line-height:1.5}
+.compat-table tr.row-you td{background:rgba(77,142,255,.08)}
+.page-update{display:flex;align-items:center;gap:10px;padding:10px 12px;margin:4px 0 12px;border-radius:var(--radius-sm);background:rgba(77,142,255,.1);border:1px solid rgba(77,142,255,.3);font-size:13px;line-height:1.4}
+.page-update.hidden{display:none}
+.page-update span{flex:1}
+.page-update button{flex-shrink:0;border:none;border-radius:8px;padding:7px 12px;background:var(--accent);color:#fff;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.footer .rev{display:block;margin-top:6px;font-variant-numeric:tabular-nums}
+@media (max-width:420px){.topbar .ver-name{display:none}}
 
 .cta-wrap{padding:8px 0 4px}
 .scan-all{display:block;width:100%;margin-top:12px;padding:8px;background:none;border:none;color:var(--dim);font-family:inherit;font-size:13px;font-weight:500;line-height:1.4;text-decoration:underline;cursor:pointer}
@@ -144,7 +174,6 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
 .btn-cta:hover::after{transform:translateX(100%);transition:transform .6s}
 .btn-cta svg{width:20px;height:20px}
 
-.compat-warn{background:rgba(255,82,82,.08);border:1px solid rgba(255,82,82,.2);border-radius:var(--radius);padding:12px 16px;margin-bottom:12px;font-size:13px;color:var(--red);text-align:center;line-height:1.5}
 
 .conn-head{background:linear-gradient(135deg,rgba(0,230,118,.06),rgba(0,230,118,.02));
   border:1px solid rgba(0,230,118,.15);border-radius:var(--radius);padding:16px;margin:12px 0 16px;text-align:center;
@@ -317,12 +346,17 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
     <circle cx="378" cy="143" r="31" fill="#00e676"/>
   </svg>
   <span class="brand">OpenCCA</span>
-  <span class="ver">Root Tool v2</span>
+  <span class="ver"><span class="ver-name">Root Tool v2 · </span><span class="page-rev"></span></span>
   <div class="lang-sw">
     <button class="lang-btn active" data-lang="it" onclick="setLang('it')">IT</button>
     <button class="lang-btn" data-lang="en" onclick="setLang('en')">EN</button>
   </div>
 </header>
+
+<div id="pageUpdate" class="page-update hidden" role="status">
+  <span data-i18n="page_update">È online una versione più nuova di questa pagina.</span>
+  <button type="button" id="pageReload" data-i18n="page_reload">Ricarica</button>
+</div>
 
 <!-- ═══════════ PRE-CONNECTION ═══════════ -->
 <div id="preConnect">
@@ -347,33 +381,36 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
       <span data-i18n="compat_title">Compatibilità</span>
     </h3>
-    <p style="font-size:.85em;color:var(--dim);margin-bottom:12px;line-height:1.5" data-i18n="compat_desc">Richiede <strong style="color:var(--text)">Web Bluetooth</strong> — supportato solo da Chrome/Edge su PC e Android.</p>
+    <div id="compatResult" class="compat-result" aria-live="polite"></div>
+    <details id="compatList" class="compat-list">
+      <summary data-i18n="compat_list">Browser compatibili</summary>
+      <p class="compat-intro" data-i18n="compat_desc">Richiede <strong style="color:var(--text)">Web Bluetooth</strong> — supportato solo da Chrome/Edge su PC e Android.</p>
     <table class="compat-table">
       <thead><tr><th data-i18n="th_browser">Browser</th><th data-i18n="th_platform">Piattaforma</th><th data-i18n="th_support">Supporto</th></tr></thead>
       <tbody>
         <tr>
           <td><svg class="b-ico" viewBox="0 0 48 48"><circle cx="24" cy="24" r="22" fill="#fff"/><path d="M24 13.5a10.5 10.5 0 00-9.42 6.5H4.56A21 21 0 0124 3a21 21 0 0118.2 10.5H31.86A10.5 10.5 0 0024 13.5z" fill="#DB4437"/><path d="M34.5 24a10.5 10.5 0 00-3.14-7.5h10.34A21 21 0 0145 24a21 21 0 01-9.1 17.25l-5.17-8.95A10.5 10.5 0 0034.5 24z" fill="#4285F4"/><path d="M24 34.5a10.5 10.5 0 01-9.42-5.8l-5.17 8.95A21 21 0 0024 45a21 21 0 0011.9-3.75l-5.17-8.95A10.47 10.47 0 0124 34.5z" fill="#0F9D58"/><path d="M14.58 20a10.5 10.5 0 00-.08 4v.7a10.5 10.5 0 00.08 2l-5.17 8.95A21 21 0 014.56 24 21 21 0 014.56 20z" fill="#F4B400"/><circle cx="24" cy="24" r="7" fill="#fff"/><circle cx="24" cy="24" r="5.5" fill="#4285F4"/></svg><span class="b-name">Chrome</span></td>
-          <td class="b-plat">Windows · macOS · Linux</td>
+          <td class="b-plat" data-row="chrome-desktop">Windows · macOS · Linux</td>
           <td class="b-ok">&#10003; OK</td>
         </tr>
         <tr>
           <td><svg class="b-ico" viewBox="0 0 48 48"><circle cx="24" cy="24" r="22" fill="#fff"/><path d="M24 13.5a10.5 10.5 0 00-9.42 6.5H4.56A21 21 0 0124 3a21 21 0 0118.2 10.5H31.86A10.5 10.5 0 0024 13.5z" fill="#DB4437"/><path d="M34.5 24a10.5 10.5 0 00-3.14-7.5h10.34A21 21 0 0145 24a21 21 0 01-9.1 17.25l-5.17-8.95A10.5 10.5 0 0034.5 24z" fill="#4285F4"/><path d="M24 34.5a10.5 10.5 0 01-9.42-5.8l-5.17 8.95A21 21 0 0024 45a21 21 0 0011.9-3.75l-5.17-8.95A10.47 10.47 0 0124 34.5z" fill="#0F9D58"/><path d="M14.58 20a10.5 10.5 0 00-.08 4v.7a10.5 10.5 0 00.08 2l-5.17 8.95A21 21 0 014.56 24 21 21 0 014.56 20z" fill="#F4B400"/><circle cx="24" cy="24" r="7" fill="#fff"/><circle cx="24" cy="24" r="5.5" fill="#4285F4"/></svg><span class="b-name">Chrome</span></td>
-          <td class="b-plat">Android</td>
+          <td class="b-plat" data-row="chrome-android">Android</td>
           <td class="b-ok">&#10003; OK</td>
         </tr>
         <tr>
           <td><svg class="b-ico" viewBox="0 0 48 48"><defs><linearGradient id="eg" x1="10%" y1="0%" x2="90%" y2="100%"><stop offset="0%" stop-color="#31C4F3"/><stop offset="50%" stop-color="#1B6DEB"/><stop offset="100%" stop-color="#1160D7"/></linearGradient></defs><circle cx="24" cy="24" r="22" fill="url(#eg)"/><path d="M38.4 31.2c.5-1.5.8-3 .8-4.7 0-7.6-5.3-14.1-12.6-15.6A13 13 0 0112.5 17c2-3 5.4-5 9.3-5 6.1 0 11 4.9 11 11 0 2.2-.6 4.2-1.7 5.9l7.3 2.3z" fill="#fff" opacity=".35"/></svg><span class="b-name">Edge</span></td>
-          <td class="b-plat">Windows · macOS</td>
+          <td class="b-plat" data-row="edge">Windows · macOS</td>
           <td class="b-ok">&#10003; OK</td>
         </tr>
         <tr class="row-no">
           <td><svg class="b-ico" viewBox="0 0 48 48"><defs><linearGradient id="sg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#19D3FF"/><stop offset="100%" stop-color="#1E5AFF"/></linearGradient></defs><circle cx="24" cy="24" r="22" fill="url(#sg)"/><polygon points="24,9 27,22 24,39 21,22" fill="#fff" opacity=".85"/><circle cx="24" cy="24" r="2.5" fill="#fff"/></svg><span class="b-name">Safari</span></td>
-          <td class="b-plat">macOS · iOS</td>
+          <td class="b-plat" data-row="safari">macOS · iOS</td>
           <td class="b-no">&#10007; No</td>
         </tr>
         <tr class="row-no">
           <td><svg class="b-ico" viewBox="0 0 48 48"><defs><linearGradient id="fg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FF9640"/><stop offset="60%" stop-color="#FF3B4C"/><stop offset="100%" stop-color="#FF1AD2"/></linearGradient></defs><circle cx="24" cy="24" r="22" fill="url(#fg)"/><circle cx="24" cy="24" r="9" fill="#3B1261"/></svg><span class="b-name">Firefox</span></td>
-          <td class="b-plat" data-i18n="plat_all">Tutte</td>
+          <td class="b-plat" data-row="firefox" data-i18n="plat_all">Tutte</td>
           <td class="b-no">&#10007; No</td>
         </tr>
       </tbody>
@@ -382,6 +419,7 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
       <span data-i18n="compat_ios"><strong>iOS (iPhone/iPad)</strong> — nessun browser supporta Web Bluetooth. Usa un PC o Android.</span>
     </div>
+    </details>
   </div>
 
   <div class="info-card">
@@ -396,10 +434,6 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
       e controllati, e strumenti di recovery locale.
       Dopo il root puoi scegliere se installarlo o mantenere solo l'accesso remoto.
     </p>
-  </div>
-
-  <div id="compatWarn" class="compat-warn hidden" data-i18n="compat_warn">
-    Web Bluetooth non disponibile in questo browser.<br>Usa <strong>Chrome</strong> o <strong>Edge</strong> su Windows, macOS, Linux o Android.
   </div>
 
   <div class="info-card disc-card">
@@ -577,6 +611,7 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
 
 <footer class="footer">
   <em>made by Bobsilvio</em> &middot; <a href="https://github.com/Bobsilvio/OpenCCA">GitHub</a>
+  <span class="rev"><span data-i18n="page_rev_label">Pagina</span> <span class="page-rev"></span><span id="pageDate"></span></span>
 </footer>
 
 <script>
@@ -596,7 +631,26 @@ it: {
   compat_ios: '<strong>iOS (iPhone/iPad)</strong> — nessun browser supporta Web Bluetooth. Usa un PC o Android.',
   opencca_title: "Cos'è OpenCCA",
   opencca_desc: '<strong style="color:var(--text)">OpenCCA</strong> è un firmware personalizzato per Tigo CCA2 che aggiunge: dashboard web con monitoraggio pannelli e trend, blocco degli aggiornamenti OTA Tigo (il root non si perde), SSH abilitato automaticamente ad ogni avvio, aggiornamenti firmati e controllati, e strumenti di recovery locale. Dopo il root puoi scegliere se installarlo o mantenere solo l’accesso remoto.',
-  compat_warn: 'Web Bluetooth non disponibile in questo browser.<br>Usa <strong>Chrome</strong> o <strong>Edge</strong> su Windows, macOS, Linux o Android.',
+  compat_list: 'Browser compatibili',
+  cr_checking: 'Verifica del browser…',
+  cr_ok_t: 'Il tuo browser è compatibile',
+  cr_ok_d: 'Puoi procedere: accetta l’avvertenza qui sotto e cerca il CCA.',
+  cr_off_t: 'Browser compatibile, Bluetooth non disponibile',
+  cr_off_d_android: 'Accendi il Bluetooth del telefono e consenti a Chrome l’accesso ai <strong>Dispositivi nelle vicinanze</strong> (o alla posizione).',
+  cr_off_d: 'Accendi il Bluetooth del computer. Se non ha un adattatore Bluetooth, usa un altro dispositivo.',
+  cr_no_t: 'Il tuo browser non è compatibile',
+  cr_no_ios: 'Su iPhone e iPad nessun browser supporta Web Bluetooth. Usa un computer con <strong>Chrome</strong> o <strong>Edge</strong>, oppure un telefono Android con <strong>Chrome</strong>.',
+  cr_no_firefox: 'Firefox non supporta Web Bluetooth. Apri questa pagina con <strong>Chrome</strong> o <strong>Edge</strong>.',
+  cr_no_safari: 'Safari non supporta Web Bluetooth. Apri questa pagina con <strong>Chrome</strong> o <strong>Edge</strong>.',
+  cr_no_brave: 'In Brave Web Bluetooth è spento. Attivalo da <strong>brave://flags/#brave-web-bluetooth-api</strong> oppure usa <strong>Chrome</strong>.',
+  cr_no_linux: 'Su Linux Chrome ha Web Bluetooth dietro un flag: attiva <strong>chrome://flags/#enable-experimental-web-platform-features</strong> e riavvia Chrome.',
+  cr_no_insecure: 'Web Bluetooth funziona solo su una pagina https. Apri <strong>https://bobsilvio.github.io/OpenCCA/</strong>.',
+  cr_no_other: 'Questo browser non offre Web Bluetooth. Usa <strong>Chrome</strong> o <strong>Edge</strong> su computer, oppure <strong>Chrome</strong> su Android.',
+  cr_env: 'Rilevato: {b} su {p}',
+  page_rev_label: 'Pagina',
+  page_published: ' · pubblicata il {d}',
+  page_update: 'È online una versione più nuova di questa pagina.',
+  page_reload: 'Ricarica',
   btn_scan: 'Cerca CCA via Bluetooth',
   scanning: 'Ricerca in corso...',
   conn_title: 'Connesso',
@@ -694,7 +748,26 @@ en: {
   compat_ios: '<strong>iOS (iPhone/iPad)</strong> — no browser supports Web Bluetooth. Use a PC or Android.',
   opencca_title: 'What is OpenCCA',
   opencca_desc: '<strong style="color:var(--text)">OpenCCA</strong> is a custom firmware for Tigo CCA2 that adds: a web dashboard with panel monitoring and trends, Tigo OTA update blocking (root is preserved), SSH enabled automatically on every boot, signed and controlled updates, and local recovery tools. After rooting you can choose whether to install it or keep remote access only.',
-  compat_warn: 'Web Bluetooth not available in this browser.<br>Use <strong>Chrome</strong> or <strong>Edge</strong> on Windows, macOS, Linux or Android.',
+  compat_list: 'Compatible browsers',
+  cr_checking: 'Checking your browser…',
+  cr_ok_t: 'Your browser is compatible',
+  cr_ok_d: 'You can go ahead: accept the notice below and scan for the CCA.',
+  cr_off_t: 'Compatible browser, Bluetooth not available',
+  cr_off_d_android: 'Turn on the phone’s Bluetooth and allow Chrome access to <strong>Nearby devices</strong> (or location).',
+  cr_off_d: 'Turn on the computer’s Bluetooth. If it has no Bluetooth adapter, use another device.',
+  cr_no_t: 'Your browser is not compatible',
+  cr_no_ios: 'No browser on iPhone or iPad supports Web Bluetooth. Use a computer with <strong>Chrome</strong> or <strong>Edge</strong>, or an Android phone with <strong>Chrome</strong>.',
+  cr_no_firefox: 'Firefox does not support Web Bluetooth. Open this page in <strong>Chrome</strong> or <strong>Edge</strong>.',
+  cr_no_safari: 'Safari does not support Web Bluetooth. Open this page in <strong>Chrome</strong> or <strong>Edge</strong>.',
+  cr_no_brave: 'Web Bluetooth is off in Brave. Turn it on at <strong>brave://flags/#brave-web-bluetooth-api</strong> or use <strong>Chrome</strong>.',
+  cr_no_linux: 'On Linux, Chrome keeps Web Bluetooth behind a flag: enable <strong>chrome://flags/#enable-experimental-web-platform-features</strong> and restart Chrome.',
+  cr_no_insecure: 'Web Bluetooth only works on an https page. Open <strong>https://bobsilvio.github.io/OpenCCA/</strong>.',
+  cr_no_other: 'This browser has no Web Bluetooth. Use <strong>Chrome</strong> or <strong>Edge</strong> on a computer, or <strong>Chrome</strong> on Android.',
+  cr_env: 'Detected: {b} on {p}',
+  page_rev_label: 'Page',
+  page_published: ' · published {d}',
+  page_update: 'A newer version of this page is online.',
+  page_reload: 'Reload',
   btn_scan: 'Scan for CCA via Bluetooth',
   scanning: 'Scanning...',
   conn_title: 'Connected',
@@ -782,6 +855,9 @@ en: {
 }
 };
 
+/* Page revision: bump on every change to this page (YYYY.MM.DD.N). */
+var PAGE_REV = '2026.12.16.2';
+
 var curLang = 'it';
 
 function t(key) { return (T[curLang] && T[curLang][key]) || key; }
@@ -799,6 +875,8 @@ function setLang(lang) {
   });
   selectChoice(currentChoice);
   renderRelease();
+  renderCompat();
+  renderRev();
 }
 
 /* ─── Latest OpenCCA release ─── */
@@ -866,10 +944,7 @@ var logBox      = document.getElementById('logBox');
 var logToggle   = document.getElementById('logToggle');
 var logCount    = document.getElementById('logCount');
 
-if (!navigator.bluetooth) {
-  document.getElementById('compatWarn').classList.remove('hidden');
-  btnScan.disabled = true;
-}
+if (!navigator.bluetooth) btnScan.disabled = true;
 
 logToggle.addEventListener('click', function() {
   var open = logBox.classList.toggle('open');
@@ -1167,6 +1242,128 @@ function doAction() {
   }
 }
 
+/* ─── Browser compatibility ─── */
+var compatState = null; /* null = checking, else {state, reason, browser, platform, row} */
+
+function detectEnv() {
+  var ua = navigator.userAgent || '';
+  var uad = navigator.userAgentData;
+  /* iPadOS reports itself as a Mac; a touch screen gives it away. */
+  var ios = /iPhone|iPad|iPod/.test(ua) || (!/Android/.test(ua) && navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var platform = ios ? 'iOS' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows'
+    : /CrOS/.test(ua) ? 'ChromeOS' : /Mac OS X|Macintosh/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '?';
+  var browser = '?', row = '';
+  if (navigator.brave) browser = 'Brave';
+  else if (/Edg(e|A|iOS)?\//.test(ua)) browser = 'Edge';
+  else if (/OPR\/|Opera/.test(ua)) browser = 'Opera';
+  else if (/SamsungBrowser/.test(ua)) browser = 'Samsung Internet';
+  else if (/Firefox|FxiOS/.test(ua)) browser = 'Firefox';
+  else if (/CriOS/.test(ua)) browser = 'Chrome';
+  else if (/Chrome\//.test(ua)) browser = 'Chrome';
+  else if (/Safari\//.test(ua)) browser = 'Safari';
+  if (uad && uad.brands && browser === 'Chrome') {
+    uad.brands.forEach(function(b) { if (b.brand === 'Google Chrome') browser = 'Chrome'; });
+  }
+  if (browser === 'Chrome') row = platform === 'Android' ? 'chrome-android' : ios ? 'safari' : 'chrome-desktop';
+  else if (browser === 'Edge') row = 'edge';
+  else if (browser === 'Safari') row = 'safari';
+  else if (browser === 'Firefox') row = 'firefox';
+  return { ios: ios, platform: platform, browser: browser, row: row };
+}
+
+function checkCompat() {
+  var env = detectEnv();
+  function done(state, reason) {
+    compatState = { state: state, reason: reason, browser: env.browser, platform: env.platform, row: env.row };
+    renderCompat();
+  }
+  if (!window.isSecureContext) return done('no', 'insecure');
+  if (!navigator.bluetooth) {
+    if (env.ios) return done('no', 'ios');
+    if (env.browser === 'Firefox') return done('no', 'firefox');
+    if (env.browser === 'Safari') return done('no', 'safari');
+    if (env.browser === 'Brave') return done('no', 'brave');
+    if (env.platform === 'Linux' && env.browser === 'Chrome') return done('no', 'linux');
+    return done('no', 'other');
+  }
+  if (typeof navigator.bluetooth.getAvailability !== 'function') return done('ok', '');
+  var settled = false;
+  setTimeout(function() { if (!settled) { settled = true; done('ok', ''); } }, 2500);
+  navigator.bluetooth.getAvailability().then(function(on) {
+    if (settled) { if (!on) done('warn', env.platform === 'Android' ? 'android' : ''); return; }
+    settled = true;
+    done(on ? 'ok' : 'warn', env.platform === 'Android' ? 'android' : '');
+  }, function() { if (!settled) { settled = true; done('ok', ''); } });
+  if (navigator.bluetooth.addEventListener) {
+    navigator.bluetooth.addEventListener('availabilitychanged', function(e) {
+      done(e.value ? 'ok' : 'warn', env.platform === 'Android' ? 'android' : '');
+    });
+  }
+}
+
+var CR_ICONS = {
+  ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',
+  warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 8v5M12 16.5h.01"/><circle cx="12" cy="12" r="9.5"/></svg>',
+  no: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>',
+  wait: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9.5" stroke-dasharray="4 4"/></svg>'
+};
+
+function renderCompat() {
+  var el = document.getElementById('compatResult');
+  if (!el) return;
+  var c = compatState, title, detail = '', env = '';
+  if (!c) {
+    el.className = 'compat-result';
+    el.innerHTML = '<div class="cr-ico">' + CR_ICONS.wait + '</div><div><div class="cr-title">' + t('cr_checking') + '</div></div>';
+    return;
+  }
+  if (c.state === 'ok') { title = t('cr_ok_t'); detail = t('cr_ok_d'); }
+  else if (c.state === 'warn') { title = t('cr_off_t'); detail = t(c.reason === 'android' ? 'cr_off_d_android' : 'cr_off_d'); }
+  else { title = t('cr_no_t'); detail = t('cr_no_' + c.reason); }
+  if (c.browser !== '?' || c.platform !== '?') {
+    env = '<div class="cr-env">' + t('cr_env').replace('{b}', c.browser === '?' ? '—' : c.browser).replace('{p}', c.platform === '?' ? '—' : c.platform) + '</div>';
+  }
+  el.className = 'compat-result ' + c.state;
+  el.innerHTML = '<div class="cr-ico">' + CR_ICONS[c.state] + '</div><div><div class="cr-title">' + title + '</div><div class="cr-detail">' + detail + '</div>' + env + '</div>';
+  var list = document.getElementById('compatList');
+  if (list && !list.dataset.touched) list.open = c.state === 'no';
+  document.querySelectorAll('.compat-table tr').forEach(function(tr) { tr.classList.remove('row-you'); });
+  if (c.row) {
+    var cell = document.querySelector('.compat-table [data-row="' + c.row + '"]');
+    if (cell) cell.parentNode.classList.add('row-you');
+  }
+}
+
+/* ─── Page revision and update check ─── */
+function renderRev() {
+  document.querySelectorAll('.page-rev').forEach(function(el) { el.textContent = 'rev ' + PAGE_REV; });
+  var d = document.getElementById('pageDate');
+  if (!d) return;
+  var when = new Date(document.lastModified);
+  /* Without a Last-Modified header browsers report "now": show the date only when it is older. */
+  d.textContent = (!isNaN(when) && Date.now() - when.getTime() > 60000)
+    ? t('page_published').replace('{d}', when.toLocaleString(curLang === 'it' ? 'it-IT' : 'en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }))
+    : '';
+}
+
+function checkPageUpdate() {
+  if (!window.fetch || location.protocol === 'file:') return;
+  fetch(location.pathname + '?rev=' + Date.now(), { cache: 'no-store' }).then(function(r) {
+    return r.ok ? r.text() : '';
+  }).then(function(html) {
+    var m = /var PAGE_REV = '([^']+)'/.exec(html);
+    if (m && m[1] !== PAGE_REV) document.getElementById('pageUpdate').classList.remove('hidden');
+  }).catch(function() {});
+}
+
+document.getElementById('pageReload').addEventListener('click', function() {
+  location.replace(location.pathname + '?rev=' + Date.now());
+});
+/* Once the user opens or closes the list, stop opening it automatically. */
+document.querySelector('#compatList summary').addEventListener('click', function() {
+  document.getElementById('compatList').dataset.touched = '1';
+});
+
 /* ─── Init ─── */
 (function() {
   var saved = null;
@@ -1178,7 +1375,11 @@ function doAction() {
   if (saved === 'en') setLang('en');
 })();
 
-log(t('log_ready'));
+renderCompat();
+renderRev();
+checkCompat();
+checkPageUpdate();
+log(t('log_ready') + ' (rev ' + PAGE_REV + ')');
 if (navigator.bluetooth) log(t('log_bt_ok'), 'info');
 else log(t('log_bt_no'), 'err');
 fetchRelease();

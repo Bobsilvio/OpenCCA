@@ -48,6 +48,9 @@ yourself.
 - **CGI:** the scripts in `dashboard/cgi-bin/` run as root on the device. Keep
   them POSIX `sh` (BusyBox), keep output ASCII (`LC_ALL=C`), and keep the
   `Origin` / `Sec-Fetch-Site` cross-site checks intact.
+- **Installer page revision:** bump `PAGE_REV` in `index.html` (format
+  `YYYY.MM.DD.N`) in every change to the page. It is shown in the top bar and
+  footer, and an open page compares it with the published copy to offer a reload.
 - **No secrets.** Never commit credentials, keys or tokens. The only password
   that appears in the source is the documented public default `$olar`.
 
