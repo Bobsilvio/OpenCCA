@@ -129,6 +129,9 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
 .compat-ios svg{width:16px;height:16px;flex-shrink:0}
 
 .cta-wrap{padding:8px 0 4px}
+.scan-all{display:block;width:100%;margin-top:12px;padding:8px;background:none;border:none;color:var(--dim);font-family:inherit;font-size:13px;font-weight:500;line-height:1.4;text-decoration:underline;cursor:pointer}
+.scan-all:hover{color:var(--text)}
+.scan-all.hidden{display:none}
 .btn-cta{width:100%;height:52px;border:none;border-radius:var(--radius-sm);font:700 15px/1 inherit;cursor:pointer;
   background:linear-gradient(135deg,#3a7bff,#5a9aff);color:#fff;position:relative;overflow:hidden;
   display:flex;align-items:center;justify-content:center;gap:8px;
@@ -421,6 +424,7 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6.5 6.5a9 9 0 0112.7 0M9.2 9.2a5 5 0 017 0"/><circle cx="12.7" cy="12.7" r="1.2"/></svg>
       <span data-i18n="btn_scan">Cerca CCA via Bluetooth</span>
     </button>
+    <button type="button" class="scan-all hidden" id="btnScanAll" data-i18n="btn_scan_all">Il CCA non compare? Mostra tutti i dispositivi Bluetooth</button>
   </div>
 
 </div>
@@ -644,6 +648,8 @@ it: {
   log_channel: 'Canale pronto',
   log_connected_banner: '=== CONNESSO ===',
   log_scan_cancel: 'Scan annullato',
+  btn_scan_all: 'Il CCA non compare? Mostra tutti i dispositivi Bluetooth',
+  log_scan_all: 'Ricerca di tutti i dispositivi: scegli quello con il numero di serie del CCA (inizia con 04C05B).',
   log_disconnected: 'BLE disconnesso',
   log_reading: 'Lettura info...',
   log_info_ok: 'Info OK',
@@ -740,6 +746,8 @@ en: {
   log_channel: 'Channel ready',
   log_connected_banner: '=== CONNECTED ===',
   log_scan_cancel: 'Scan cancelled',
+  btn_scan_all: 'CCA not listed? Show all Bluetooth devices',
+  log_scan_all: 'Scanning all devices: pick the one named after the CCA serial number (starts with 04C05B).',
   log_disconnected: 'BLE disconnected',
   log_reading: 'Reading info...',
   log_info_ok: 'Info OK',
@@ -829,7 +837,11 @@ function fetchRelease() {
 (function() {
   var chk = document.getElementById('discAccept');
   var scan = document.getElementById('btnScan');
-  if (chk && scan) chk.addEventListener('change', function() { scan.disabled = !chk.checked; });
+  var all = document.getElementById('btnScanAll');
+  if (chk && scan) chk.addEventListener('change', function() {
+    scan.disabled = !chk.checked;
+    if (all) all.disabled = !chk.checked;
+  });
 })();
 
 /* ─── BLE ─── */
@@ -848,6 +860,7 @@ var currentStep = 1;
 var preConnect  = document.getElementById('preConnect');
 var postConnect = document.getElementById('postConnect');
 var btnScan     = document.getElementById('btnScan');
+var btnScanAll  = document.getElementById('btnScanAll');
 var btnDisconnect = document.getElementById('btnDisconnect');
 var logBox      = document.getElementById('logBox');
 var logToggle   = document.getElementById('logToggle');
@@ -916,19 +929,29 @@ function showDisconnectedView() {
 
 var SVG_BLE = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6.5 6.5a9 9 0 0112.7 0M9.2 9.2a5 5 0 017 0"/><circle cx="12.7" cy="12.7" r="1.2"/></svg>';
 
-btnScan.addEventListener('click', function() {
+// The CCA advertises manufacturer data 69 42 "Tigo" (company id 0x4269, read
+// little-endian) and names itself after its UnitID, which starts with Tigo's
+// MAC prefix 04C05B. Its advertising packet is malformed after the manufacturer
+// field, so the name is not always seen: the manufacturer filter comes first.
+var TIGO_FILTERS = [
+  { manufacturerData: [{ companyIdentifier: 0x4269, dataPrefix: new Uint8Array([0x54, 0x69, 0x67, 0x6f]) }] },
+  { namePrefix: '04C05B' }
+];
+
+btnScan.addEventListener('click', function() { scanForCca(false); });
+btnScanAll.addEventListener('click', function() { scanForCca(true); });
+
+function scanForCca(all) {
   if (!navigator.bluetooth) { log(t('log_bt_no'), 'err'); return; }
-  log(t('log_scan'), 'info');
+  log(all ? t('log_scan_all') : t('log_scan'), 'info');
   btnScan.disabled = true;
+  btnScanAll.disabled = true;
   btnScan.querySelector('[data-i18n="btn_scan"]').textContent = t('scanning');
 
-  navigator.bluetooth.requestDevice({
-    filters: [
-      { namePrefix: 'iBTigo' },
-      { manufacturerData: [{ companyIdentifier: 0x6942 }] }
-    ],
-    optionalServices: [SERVICE_UUID]
-  }).then(function(dev) {
+  navigator.bluetooth.requestDevice(all
+    ? { acceptAllDevices: true, optionalServices: [SERVICE_UUID] }
+    : { filters: TIGO_FILTERS, optionalServices: [SERVICE_UUID] }
+  ).then(function(dev) {
     device = dev;
     var name = dev.name || dev.id.slice(0, 8);
     log(t('log_selected') + name, 'info');
@@ -959,14 +982,18 @@ btnScan.addEventListener('click', function() {
     showConnectedView(name);
     log(t('log_connected_banner'), 'info');
   }).catch(function(err) {
-    if (err.name === 'NotFoundError') { log(t('log_scan_cancel'), 'warn'); }
-    else { log('Error: ' + err.message, 'err'); }
+    if (err.name === 'NotFoundError') {
+      log(t('log_scan_cancel'), 'warn');
+      btnScanAll.classList.remove('hidden');
+    } else { log('Error: ' + err.message, 'err'); }
   }).finally(function() {
-    btnScan.disabled = false;
+    var accepted = document.getElementById('discAccept').checked;
+    btnScan.disabled = !accepted;
+    btnScanAll.disabled = !accepted;
     var scanSpan = btnScan.querySelector('[data-i18n="btn_scan"]');
     if (scanSpan) scanSpan.textContent = t('btn_scan');
   });
-});
+}
 
 btnDisconnect.addEventListener('click', function() {
   if (device && device.gatt.connected) device.gatt.disconnect();
