@@ -283,6 +283,7 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
 .opt-row strong{display:block;font-size:.88em;color:var(--text);font-weight:600}
 .opt-row em{display:block;font-size:.8em;color:var(--dim);font-style:normal;line-height:1.5;margin-top:2px}
 .opt-row code{color:var(--amber)}
+.opts-apply{font-size:.8em;color:var(--dim);margin:0 0 10px;line-height:1.5}
 .opts-note{font-size:.78em;color:var(--muted);line-height:1.5;margin:8px 0 0;padding-top:8px;border-top:1px solid var(--border)}
 .warn-box svg{width:16px;height:16px;flex-shrink:0;margin-top:1px}
 
@@ -535,6 +536,7 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
 
     <div class="opts-box">
       <div class="opts-title" data-i18n="opts_title">Opzioni</div>
+      <p class="opts-apply" data-i18n="opts_apply">Queste opzioni si applicano installando OpenCCA.</p>
       <label class="opt-row">
         <input type="checkbox" id="optSsh" checked>
         <span><strong data-i18n="opt_ssh">SSH attivo ad ogni avvio</strong><em data-i18n="opt_ssh_d">Accesso root via terminale, ripristinato ad ogni boot.</em></span>
@@ -729,6 +731,7 @@ it: {
   rel_none: 'Nessuna release pubblica ancora. Installazione non disponibile.',
   rel_err: 'Impossibile controllare le release ora.',
   opts_title: 'Opzioni',
+  opts_apply: 'Queste opzioni si applicano installando OpenCCA.',
   opt_ssh: 'SSH attivo ad ogni avvio',
   opt_ssh_d: 'Accesso root via terminale, ripristinato ad ogni boot.',
   opt_webpwd: 'Password web = <code>$olar</code>',
@@ -847,6 +850,7 @@ en: {
   rel_none: 'No public release yet. Installation not available.',
   rel_err: 'Could not check releases right now.',
   opts_title: 'Options',
+  opts_apply: 'These options apply when installing OpenCCA.',
   opt_ssh: 'SSH enabled on every boot',
   opt_ssh_d: 'Root access via terminal, restored on every boot.',
   opt_webpwd: 'Web password = <code>$olar</code>',
@@ -858,7 +862,7 @@ en: {
 };
 
 /* Page revision: bump on every change to this page (YYYY.MM.DD.N). */
-var PAGE_REV = '2026.12.16.4';
+var PAGE_REV = '2026.12.16.5';
 
 var curLang = 'it';
 
@@ -1250,10 +1254,17 @@ document.getElementById('btnSetPwd').addEventListener('click', function() {
   }).catch(function(err) { log('Error: ' + err.message, 'err'); enableActions(); });
 });
 
+/* Wrap a value in single quotes for the device shell, escaping single quotes. */
+function shQuote(v) { return "'" + String(v).replace(/'/g, "'\\''") + "'"; }
+
 function doAction() {
   if (!connected || !currentChoice) return;
   if (currentChoice === 'a') {
-    var cmd = 'wget -O /tmp/mod.sh https://raw.githubusercontent.com/Bobsilvio/OpenCCA/main/mod.sh && sh /tmp/mod.sh';
+    var opt = function(id) { return document.getElementById(id).checked ? '1' : '0'; };
+    var rootpw = document.getElementById('inputPwd').value || '';
+    var env = 'OPT_SSH=' + opt('optSsh') + ' OPT_WEBPWD=' + opt('optWebPwd') +
+              ' OPT_TELNET=' + opt('optTelnet') + ' ROOTPW=' + shQuote(rootpw) + ' ';
+    var cmd = 'wget -O /tmp/mod.sh https://raw.githubusercontent.com/Bobsilvio/OpenCCA/main/mod.sh && ' + env + 'sh /tmp/mod.sh';
     disableActions();
     log(t('log_install_start'), 'info');
     log(t('log_install_wait'), 'warn');
