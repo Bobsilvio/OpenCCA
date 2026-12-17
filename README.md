@@ -2,6 +2,10 @@
   <img src="docs/banner.svg" alt="OpenCCA" width="440">
 </div>
 
+<div align="center">
+  <img src="docs/based-on.svg" alt="Original Tigo firmware 4.0.8-ct — nothing removed, features added" width="560">
+</div>
+
 <p align="center">
   <b>The original Tigo CCA2 firmware, with extra features added.</b><br>
   Same vendor firmware (<b>4.0.8-ct</b>) — nothing removed — plus a local dashboard,
