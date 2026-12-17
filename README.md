@@ -3,7 +3,9 @@
 </div>
 
 <p align="center">
-  Custom firmware and local dashboard for the <b>Tigo CCA2</b> solar gateway.<br>
+  <b>The original Tigo CCA2 firmware, with extra features added.</b><br>
+  Same vendor firmware (<b>4.0.8-ct</b>) — nothing removed — plus a local dashboard,
+  update control and recovery tools.<br>
   Your panel data on your own network, without depending on the Tigo cloud.
 </p>
 
