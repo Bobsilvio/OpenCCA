@@ -766,7 +766,7 @@ it: {
   disc_accept: 'Ho letto e accetto. Procedo a mio rischio.',
   rel_loading: 'Controllo ultima release...',
   rel_latest: 'Ultima release OpenCCA: <span class="rel-ver">{ver}</span>',
-  rel_download: 'scarica immagine',
+  rel_download: 'dettagli release',
   rel_none: 'Nessuna release pubblica ancora. Installazione non disponibile.',
   rel_err: 'Impossibile controllare le release ora.',
   opts_title: 'Opzioni',
@@ -903,7 +903,7 @@ en: {
   disc_accept: 'I have read and accept. I proceed at my own risk.',
   rel_loading: 'Checking latest release...',
   rel_latest: 'Latest OpenCCA release: <span class="rel-ver">{ver}</span>',
-  rel_download: 'download image',
+  rel_download: 'release details',
   rel_none: 'No public release yet. Installation not available.',
   rel_err: 'Could not check releases right now.',
   opts_title: 'Options',
@@ -944,6 +944,10 @@ function setLang(lang) {
 
 /* ─── Latest OpenCCA release ─── */
 var FW_REPO = 'Bobsilvio/OpenCCA';
+/* OpenCCA overlay decryption key, used by the install bootstrap to decrypt the
+   .enc release on a freshly rooted CCA (the device has no key yet). Not typed
+   by the user. Must match the --encrypt-pass-file used to build the release. */
+var OVERLAY_PASS = 'D9XghnwYpmrSlCK2SsnHgs504ZJmFRKw';
 var releaseState = null; /* null = loading, 'none', 'err', or {ver,url} */
 
 function renderRelease() {
@@ -965,9 +969,10 @@ function fetchRelease() {
       if (!r.ok) { releaseState = 'err'; renderRelease(); return; }
       return r.json().then(function(d) {
         if (!d || !d.tag_name) { releaseState = 'none'; renderRelease(); return; }
-        var img = null;
-        (d.assets || []).forEach(function(a) { if (/\.img$/.test(a.name)) img = a.browser_download_url; });
-        releaseState = { ver: d.tag_name, url: img || d.html_url };
+        var hasOverlay = false;
+        (d.assets || []).forEach(function(a) { if (/\.tgz\.enc$/.test(a.name)) hasOverlay = true; });
+        if (!hasOverlay) { releaseState = 'none'; renderRelease(); return; }
+        releaseState = { ver: d.tag_name, url: d.html_url };
         renderRelease();
       });
     })
@@ -1326,7 +1331,8 @@ function doAction() {
     var opt = function(id) { return document.getElementById(id).checked ? '1' : '0'; };
     var rootpw = document.getElementById('inputPwd').value || '';
     var env = 'OPT_SSH=' + opt('optSsh') + ' OPT_WEBPWD=' + opt('optWebPwd') +
-              ' OPT_TELNET=' + opt('optTelnet') + ' ROOTPW=' + shQuote(rootpw) + ' ';
+              ' OPT_TELNET=' + opt('optTelnet') + ' ROOTPW=' + shQuote(rootpw) +
+              ' OCCA_PASS=' + shQuote(OVERLAY_PASS) + ' ';
     var cmd = 'wget -O /tmp/mod.sh https://raw.githubusercontent.com/Bobsilvio/OpenCCA/main/mod.sh && ' + env + 'sh /tmp/mod.sh';
     disableActions();
     log(t('log_install_start'), 'info');
