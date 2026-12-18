@@ -22,6 +22,18 @@ SOFTWARE.
 
 ---
 
+Scope of this license
+
+This MIT license applies **only to the original OpenCCA code** in this repository
+(the dashboard, recovery tools and the scripts that apply OpenCCA's own changes).
+
+It does **not** apply to, and grants no rights over, Tigo Energy's proprietary
+software, firmware, binaries or trademarks, which remain the property of their
+respective owners. OpenCCA does not redistribute the proprietary Tigo firmware.
+See LEGAL.md.
+
+---
+
 Third-party components bundled in this repository keep their own licenses:
 
 - dashboard/chart.min.js — Chart.js, MIT License (https://www.chartjs.org/).

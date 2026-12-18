@@ -249,22 +249,31 @@ you.
 
 ## Legal basis
 
-OpenCCA is meant for the **owner** of a Tigo CCA2, to make it interoperate with their **own**
-software — reading the gateway's data into Home Assistant through the
-[tigosolar-local](https://github.com/Bobsilvio) integration — not to infringe anyone's rights.
+OpenCCA is an **independent project** meant for the **owner** of a Tigo CCA2, to make it interoperate
+with their **own** software — reading the gateway's data into Home Assistant through the
+[tigosolar-local](https://github.com/Bobsilvio) integration — not to infringe anyone's rights. It is
+not affiliated with, authorized or endorsed by Tigo Energy.
 
-- **Interoperability.** In the EU, obtaining the information needed to make an independently created
-  program work together with another is covered by the software interoperability exception:
-  **Directive 2009/24/EC, Art. 6**, transposed in Italy as **Art. 64-quater of Law 633/1941**. The
-  Court of Justice confirmed the lawful user may study and decompile a program, including to correct
-  faults affecting its operation (*Top System*, C-13/20).
-- **Access to your device's data.** The **EU Data Act (Regulation (EU) 2023/2854)**, applicable since
-  12 September 2025, gives the user of a connected product the right to access — free of charge — the
-  data the product generates and to use it or share it with a third party of their choice: here,
-  their own Home Assistant.
+**What OpenCCA distributes.** Only original OpenCCA code (dashboard, recovery tools, modification
+scripts), applied as a small **overlay to the owner's own copy** of the Tigo firmware already on the
+device. OpenCCA does **not** redistribute Tigo's proprietary firmware, binaries or any full firmware
+image; vendor files, where touched, are patched on the device, not shipped.
 
-This is background information, **not legal advice**; rules differ by country and change over time.
-Check what applies to you.
+The project is informed, subject to their conditions and limits, by:
+
+- **Interoperability** — Directive 2009/24/EC, Art. 6; Italy, Art. 64-quater of Law 633/1941.
+- **Observation, study and testing** — Directive 2009/24/EC, Art. 5(3); Italy, Art. 64-ter.
+- **Functionality and data formats** — CJEU, *SAS Institute*, C-406/10.
+- **Error correction** — CJEU, *Top System*, C-13/20.
+- **Access to your device's data** — EU Data Act, Regulation (EU) 2023/2854, Art. 4–5, applicable
+  since 12 September 2025.
+
+These do **not** authorize circumventing technical protection measures or redistributing proprietary
+firmware. All rights in Tigo's software, firmware and trademarks remain with their owners; the
+OpenCCA **MIT license covers only original OpenCCA code**.
+
+Full text in **[LEGAL.md](LEGAL.md)**. This is background information, **not legal advice**; rules
+differ by country and change over time.
 
 ---
 *made by Bobsilvio*
