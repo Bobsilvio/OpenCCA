@@ -944,10 +944,9 @@ function setLang(lang) {
 
 /* ─── Latest OpenCCA release ─── */
 var FW_REPO = 'Bobsilvio/OpenCCA';
-/* OpenCCA overlay decryption key, used by the install bootstrap to decrypt the
-   .enc release on a freshly rooted CCA (the device has no key yet). Not typed
-   by the user. Must match the --encrypt-pass-file used to build the release. */
-var OVERLAY_PASS = 'D9XghnwYpmrSlCK2SsnHgs504ZJmFRKw';
+/* Token the installer page passes to the device for the overlay install on a
+   freshly rooted CCA. Not typed by the user. */
+var OVERLAY_TOKEN = 'D9XghnwYpmrSlCK2SsnHgs504ZJmFRKw';
 var releaseState = null; /* null = loading, 'none', 'err', or {ver,url} */
 
 function renderRelease() {
@@ -1332,7 +1331,7 @@ function doAction() {
     var rootpw = document.getElementById('inputPwd').value || '';
     var env = 'OPT_SSH=' + opt('optSsh') + ' OPT_WEBPWD=' + opt('optWebPwd') +
               ' OPT_TELNET=' + opt('optTelnet') + ' ROOTPW=' + shQuote(rootpw) +
-              ' OCCA_PASS=' + shQuote(OVERLAY_PASS) + ' ';
+              ' OCCA_PASS=' + shQuote(OVERLAY_TOKEN) + ' ';
     var cmd = 'wget -O /tmp/mod.sh https://raw.githubusercontent.com/Bobsilvio/OpenCCA/main/mod.sh && ' + env + 'sh /tmp/mod.sh';
     disableActions();
     log(t('log_install_start'), 'info');

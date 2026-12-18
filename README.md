@@ -101,7 +101,7 @@ features, fixes, translations — are welcome. See [CONTRIBUTING.md](CONTRIBUTIN
 | **Diagnostics** | Firmware, kernel, uptime, temperature, memory, flash, network and services. |
 | **Options** | Services (SSH, Telnet, FTP), the MQTT publisher, vendor OTA control, local data access, cloud and Modbus timing, panel/root/web passwords, recovery link, reboot. |
 | **Add-ons** | Optional packages on a USB stick: Tailscale, with download, start/stop, start-at-boot and one-click login. |
-| **Update** | Firmware updates from this repository, and manual upload of dashboard files. |
+| **Update** | OpenCCA updates from this repository. |
 
 **Overview** — live energy flow at a glance:
 
@@ -177,22 +177,6 @@ How a release is checked on the CCA:
 
 The signature matters because the CCA's downloader does not verify HTTPS certificates: without it,
 anyone between the CCA and the internet could serve a fake firmware.
-
-### Manual dashboard package
-
-To try your own dashboard changes without waiting for a signed release, upload them from
-**Update → Update OpenCCA** as a `.tar.gz`. The dashboard source lives in this repo's
-[`dashboard/`](dashboard/) folder; base your package on it and keep the same layout
-(`index.html`, `app.js`, `cgi-bin/api.cgi`, …).
-
-```bash
-# from a copy of the dashboard files, pack the ones you changed — keep the folder layout
-tar czf opencca-dashboard.tar.gz index.html app.js cgi-bin/api.cgi
-```
-
-Only the files in the archive are replaced; everything else stays as installed. The archive must be
-at most 1 MB, and any package with symlinks, absolute paths or `..` is refused. **This upload is not
-signature-checked** — install only packages you built yourself.
 
 ### Vendor Tigo firmware
 

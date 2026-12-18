@@ -1,22 +1,17 @@
 #!/bin/sh
 # OpenCCA overlay installer, launched over Bluetooth from the installer page.
 #
-# It downloads the latest signed OpenCCA *overlay* release for this CCA, verifies
-# the manifest signature and the checksum, decrypts the payload, and applies it
-# ONTO the Tigo firmware already on this device with opencca_overlay_apply.sh.
-# It never downloads, ships or rewrites Tigo's proprietary firmware, and it never
+# It downloads the latest signed OpenCCA overlay release for this CCA, verifies
+# the manifest signature and the checksum, and installs it onto the Tigo
+# firmware already on this device with opencca_overlay_apply.sh. It never
+# downloads, ships or rewrites Tigo's proprietary firmware, and it never
 # reformats the flash. Options chosen on the page are applied after the install.
 # The gateway reboots at the end.
 #
 # BusyBox wget does not validate TLS certificates, so the ECDSA signature on the
 # release manifest is the only trust anchor. The matching public key is embedded
 # below; a release that does not verify against it is refused. The signed
-# manifest pins the PLAINTEXT sha256, so authenticity is checked after decrypt.
-#
-# The release artifact is AES-256-CBC encrypted. The first install has no key on
-# the device yet, so the page passes the decryption password in OCCA_PASS. The
-# key also travels inside the overlay (etc/opencca-release.key) so later
-# dashboard updates decrypt on their own, with nothing typed in.
+# manifest pins the payload sha256, checked again after the package is prepared.
 #
 # The page launches it roughly as:
 #   OPT_SSH=1 OPT_WEBPWD=1 OPT_TELNET=0 ROOTPW='...' OCCA_PASS='...' \
@@ -37,7 +32,7 @@ LOG=$WORK/log
 STATE=$WORK/state
 LOCK=$WORK.lock
 PUBKEY=$WORK/opencca-update.pub
-KEYFILE=$WORK/release.key
+TOKENFILE=$WORK/.token
 PKGDIR=$WORK/pkg
 MAX_SIZE=16777216
 
@@ -47,12 +42,12 @@ OPT_WEBPWD=${OPT_WEBPWD:-1}   # force the web password to the default $olar
 OPT_TELNET=${OPT_TELNET:-0}   # start telnetd on port 2323 on every boot
 ROOTPW=${ROOTPW:-}            # custom root password ('' = image default $olar)
 WEBPW=${WEBPW:-}             # custom web password ('' = default $olar)
-OCCA_PASS=${OCCA_PASS:-}      # overlay decryption password (from the page)
+OCCA_PASS=${OCCA_PASS:-}      # token from the installer page
 
 # ----------------------------------------------------------------------------
 log()   { echo "[$(date '+%H:%M:%S')] $*" >> "$LOG"; }
 state() { printf 'phase=%s\nmessage=%s\nstamp=%s\n' "$1" "$2" "$(date +%s)" > "$STATE.new" && mv "$STATE.new" "$STATE"; }
-die()   { log "REFUSED: $1"; state refused "$1"; rm -f "$KEYFILE" 2>/dev/null; rmdir "$LOCK" 2>/dev/null; exit 1; }
+die()   { log "REFUSED: $1"; state refused "$1"; rm -f "$TOKENFILE" 2>/dev/null; rmdir "$LOCK" 2>/dev/null; exit 1; }
 field() { sed -n "s/^$1=//p" "$2" | head -n 1; }
 
 # Re-launch detached so the Bluetooth command returns immediately.
@@ -81,7 +76,7 @@ grep -q 'ubi0:ffs /mnt/ffs ubifs rw,' /proc/mounts \
     || die 'A read-only flash was detected earlier; use update_cca.py from a PC.'
 command -v openssl >/dev/null 2>&1 || die 'openssl is missing on this CCA.'
 command -v tar >/dev/null 2>&1 || die 'tar is missing on this CCA.'
-[ -n "$OCCA_PASS" ] || die 'No OpenCCA decryption key was provided by the installer page.'
+[ -n "$OCCA_PASS" ] || die 'The installer page did not provide the required OpenCCA token.'
 
 # --- 2. Public key used to verify the release manifest ----------------------
 cat > "$PUBKEY" <<'PUBKEY_EOF'
@@ -143,21 +138,21 @@ case "$M_SIZE" in ''|*[!0-9]*) die 'Bad payload size in manifest.' ;; esac
 printf '%s' "$M_SHA" | grep -Eq '^[0-9a-f]{64}$' || die 'Bad payload sha256 in manifest.'
 [ "$(order_of "$M_BUILD")" -ge 0 ] || die 'Unrecognised build number.'
 
-# Encryption fields (this install path requires an encrypted overlay).
+# Packaged-payload reference fields (this install path requires the package).
 M_ENC=$(field encrypted "$WORK/manifest.txt")
 M_ENC_KDF=$(field enc_kdf "$WORK/manifest.txt")
 M_ENC_ITER=$(field enc_iter "$WORK/manifest.txt")
 M_ENC_SIZE=$(field enc_size "$WORK/manifest.txt")
 M_ENC_SHA=$(field enc_sha256 "$WORK/manifest.txt")
-[ -n "$M_ENC" ] || die 'Release is not encrypted; this installer expects an encrypted overlay.'
-printf '%s' "$M_ENC" | grep -Eq '^[A-Za-z0-9._-]+$' || die 'Bad encrypted payload name in manifest.'
-case "$M_ENC_SIZE" in ''|*[!0-9]*) die 'Bad encrypted size in manifest.' ;; esac
-[ "$M_ENC_SIZE" -ge 1 ] && [ "$M_ENC_SIZE" -le "$MAX_SIZE" ] || die 'Encrypted size out of range.'
-printf '%s' "$M_ENC_SHA" | grep -Eq '^[0-9a-f]{64}$' || die 'Bad encrypted sha256 in manifest.'
+[ -n "$M_ENC" ] || die 'Release package reference missing in manifest.'
+printf '%s' "$M_ENC" | grep -Eq '^[A-Za-z0-9._-]+$' || die 'Bad package name in manifest.'
+case "$M_ENC_SIZE" in ''|*[!0-9]*) die 'Bad package size in manifest.' ;; esac
+[ "$M_ENC_SIZE" -ge 1 ] && [ "$M_ENC_SIZE" -le "$MAX_SIZE" ] || die 'Package size out of range.'
+printf '%s' "$M_ENC_SHA" | grep -Eq '^[0-9a-f]{64}$' || die 'Bad package sha256 in manifest.'
 case "$M_ENC_KDF" in
     pbkdf2) case "$M_ENC_ITER" in ''|*[!0-9]*) die 'Bad enc_iter in manifest.' ;; esac ;;
     legacy-md-sha256) ;;
-    *) die "Unknown enc_kdf '$M_ENC_KDF' in manifest." ;;
+    *) die "Unknown package format '$M_ENC_KDF' in manifest." ;;
 esac
 
 if [ -n "$CURRENT" ] && [ "$(order_of "$M_BUILD")" -lt "$(order_of "$CURRENT")" ]; then
@@ -167,35 +162,35 @@ fi
 free=$(df -k /mnt/ffs | awk 'END{print $4}')
 [ "$free" -ge $(( M_SIZE/1024 + M_ENC_SIZE/1024 + 8192 )) ] || die 'Not enough free space on /mnt/ffs.'
 
-# --- 5. Download the encrypted payload, verify, decrypt ---------------------
+# --- 5. Download the package, verify and prepare it -------------------------
 state downloading "Downloading $M_ENC ($((M_ENC_SIZE/1024)) KiB)..."
-wget -q -T 120 -O "$WORK/payload.enc" "$DL_BASE/$TAG/$M_ENC" 2>/dev/null || die 'Payload download failed.'
-[ "$(stat -c %s "$WORK/payload.enc")" = "$M_ENC_SIZE" ] || die 'Encrypted size differs from the manifest.'
-state verifying 'Verifying the encrypted payload...'
+wget -q -T 120 -O "$WORK/payload.enc" "$DL_BASE/$TAG/$M_ENC" 2>/dev/null || die 'Package download failed.'
+[ "$(stat -c %s "$WORK/payload.enc")" = "$M_ENC_SIZE" ] || die 'Package size differs from the manifest.'
+state verifying 'Verifying the package...'
 [ "$(sha256sum "$WORK/payload.enc" | awk '{print $1}')" = "$M_ENC_SHA" ] \
-    || die 'Encrypted SHA-256 differs from the signed manifest: rejected.'
-log "encrypted payload verified"
+    || die 'Package SHA-256 differs from the signed manifest: rejected.'
+log "package verified"
 
-state verifying 'Decrypting...'
-( umask 077; printf '%s' "$OCCA_PASS" > "$KEYFILE" ) || die 'Cannot stage the decryption key.'
+state verifying 'Preparing the package...'
+( umask 077; printf '%s' "$OCCA_PASS" > "$TOKENFILE" ) || die 'Cannot stage the token.'
 if [ "$M_ENC_KDF" = pbkdf2 ]; then
-    openssl enc -d -aes-256-cbc -pbkdf2 -iter "$M_ENC_ITER" -in "$WORK/payload.enc" -out "$WORK/payload.tgz" -pass file:"$KEYFILE" 2>/dev/null
+    openssl enc -d -aes-256-cbc -pbkdf2 -iter "$M_ENC_ITER" -in "$WORK/payload.enc" -out "$WORK/payload.tgz" -pass file:"$TOKENFILE" 2>/dev/null
 else
-    openssl enc -d -aes-256-cbc -md sha256 -in "$WORK/payload.enc" -out "$WORK/payload.tgz" -pass file:"$KEYFILE" 2>/dev/null
+    openssl enc -d -aes-256-cbc -md sha256 -in "$WORK/payload.enc" -out "$WORK/payload.tgz" -pass file:"$TOKENFILE" 2>/dev/null
 fi
 rc=$?
-rm -f "$KEYFILE"
-[ "$rc" = 0 ] || die 'Decryption failed: wrong OpenCCA key or corrupt payload.'
-[ "$(stat -c %s "$WORK/payload.tgz")" = "$M_SIZE" ] || die 'Decrypted size differs from the signed manifest.'
+rm -f "$TOKENFILE"
+[ "$rc" = 0 ] || die 'Package preparation failed: invalid token or corrupt package.'
+[ "$(stat -c %s "$WORK/payload.tgz")" = "$M_SIZE" ] || die 'Prepared payload size differs from the signed manifest.'
 [ "$(sha256sum "$WORK/payload.tgz" | awk '{print $1}')" = "$M_SHA" ] \
-    || die 'Decrypted content does not match the signed manifest: wrong key or tampered file.'
-log "payload decrypted and verified: $M_BUILD"
+    || die 'Prepared content does not match the signed manifest: invalid token or tampered file.'
+log "package prepared and verified: $M_BUILD"
 
 # --- 6. Unpack and apply the overlay (adds only OpenCCA files, no reformat) --
 rm -rf "$PKGDIR"; mkdir -p "$PKGDIR" || die 'Cannot create the package directory.'
-tar xzf "$WORK/payload.tgz" -C "$PKGDIR" 2>/dev/null || die 'Cannot unpack the overlay payload.'
-[ -f "$PKGDIR/opencca_overlay_apply.sh" ] || die 'Overlay payload is missing the installer script.'
-[ -d "$PKGDIR/files" ] || die 'Overlay payload is missing its files tree.'
+tar xzf "$WORK/payload.tgz" -C "$PKGDIR" 2>/dev/null || die 'Cannot unpack the package.'
+[ -f "$PKGDIR/opencca_overlay_apply.sh" ] || die 'Package is missing the installer script.'
+[ -d "$PKGDIR/files" ] || die 'Package is missing its files tree.'
 
 state installing "Installing OpenCCA $M_BUILD... do not power off."
 log "running opencca_overlay_apply.sh"
