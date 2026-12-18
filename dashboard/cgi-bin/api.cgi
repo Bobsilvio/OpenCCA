@@ -94,6 +94,13 @@ GET)
         cloud_pid=$(pidof dcid 2>/dev/null)
         web_pid=$(pidof httpd 2>/dev/null)
         cron_pid=$(pidof crond 2>/dev/null)
+        # OpenCCA additions and the Tigo daemons behind them
+        pidf() { [ -f "$1" ] && kill -0 "$(cat "$1" 2>/dev/null)" 2>/dev/null && cat "$1"; }
+        svc_json() { printf ',"%s":{"running":%s,"pid":"%s"%s}' "$1" "$([ -n "$2" ] && echo true || echo false)" "$2" "$3"; }
+        TS_INST=false
+        { [ -x /mnt/usb/tailscale/tailscaled ] || pidof tailscaled >/dev/null 2>&1; } && TS_INST=true
+        OC_PID=$(netstat -tlnp 2>/dev/null | grep ':8080 ' | awk '{print $NF}' | cut -d/ -f1 | head -1)
+        EXTRA_SVC="$(svc_json opencca "$OC_PID")$(svc_json recovery "$(pidf /tmp/cca-recovery-http.pid)")$(svc_json ftp "$(pidf /tmp/ftp-tcpsvd.pid)")$(svc_json mqtt "$(pidf /tmp/opencca-mqtt.pid)")$(svc_json tailscale "$(pidof tailscaled 2>/dev/null)" ",\"installed\":$TS_INST")$(svc_json modbus "$(pidof modbusd 2>/dev/null)")$(svc_json lda "$(pidof localdataserverd 2>/dev/null)")$(svc_json tigocloud "$(pidof tigocloudd 2>/dev/null)")$(svc_json datasync "$(pidof datasyncd 2>/dev/null)")"
         PANEL_USER=$(head -n 1 /mnt/ffs/etc/opencca-auth 2>/dev/null | sed -n 's/^\([A-Za-z0-9._-]*\):.*/\1/p')
         DEFAULT_ROOT=false; is_default_password "$(root_hash_now)" && DEFAULT_ROOT=true
         DEFAULT_WEB=false; is_default_password "$(web_hash_now)" && DEFAULT_WEB=true
@@ -127,7 +134,7 @@ GET)
         fi
 
         cat <<EOF
-{"device":{"firmware":"$FW","serial":"$SERIAL","kernel":"$KERN","uptime":"$UP","clock":"$CLOCK","cpu_temp":"$TEMP","mem_used":"$MEM_USED","mem_total":"$MEM_TOT","flash_used":"$FLASH_USED","flash_total":"$FLASH_TOT"},"network":{"wlan0":"$WLAN","eth0":"$ETH","gateway":"$GW","dns":"$DNS"},"services":{"ssh":{"running":$([ -n "$ssh_pid" ] && echo true || echo false),"boot":$SSH_BOOT,"pid":"$ssh_pid"},"telnet":{"running":$([ -n "$telnet_pid" ] && echo true || echo false),"boot":$TELNET_BOOT,"pid":"$telnet_pid"},"bluetooth":{"running":$([ -n "$bt_pid" ] && echo true || echo false),"pid":"$bt_pid"},"mesh":{"running":$([ -n "$mesh_pid" ] && echo true || echo false),"pid":"$mesh_pid"},"cloud":{"running":$([ -n "$cloud_pid" ] && echo true || echo false),"pid":"$cloud_pid"},"web":{"running":$([ -n "$web_pid" ] && echo true || echo false),"pid":"$web_pid"},"cron":{"running":$([ -n "$cron_pid" ] && echo true || echo false),"pid":"$cron_pid"}},"opencca":{"ota_blocked":$OTA_BLOCKED,"panel_user":"$PANEL_USER","default_root":$DEFAULT_ROOT,"default_web":$DEFAULT_WEB,"version":"0.2"},"sun":{"rise":"$SUNRISE","set":"$SUNSET"}}
+{"device":{"firmware":"$FW","serial":"$SERIAL","kernel":"$KERN","uptime":"$UP","clock":"$CLOCK","cpu_temp":"$TEMP","mem_used":"$MEM_USED","mem_total":"$MEM_TOT","flash_used":"$FLASH_USED","flash_total":"$FLASH_TOT"},"network":{"wlan0":"$WLAN","eth0":"$ETH","gateway":"$GW","dns":"$DNS"},"services":{"ssh":{"running":$([ -n "$ssh_pid" ] && echo true || echo false),"boot":$SSH_BOOT,"pid":"$ssh_pid"},"telnet":{"running":$([ -n "$telnet_pid" ] && echo true || echo false),"boot":$TELNET_BOOT,"pid":"$telnet_pid"},"bluetooth":{"running":$([ -n "$bt_pid" ] && echo true || echo false),"pid":"$bt_pid"},"mesh":{"running":$([ -n "$mesh_pid" ] && echo true || echo false),"pid":"$mesh_pid"},"cloud":{"running":$([ -n "$cloud_pid" ] && echo true || echo false),"pid":"$cloud_pid"},"web":{"running":$([ -n "$web_pid" ] && echo true || echo false),"pid":"$web_pid"},"cron":{"running":$([ -n "$cron_pid" ] && echo true || echo false),"pid":"$cron_pid"}$EXTRA_SVC},"opencca":{"ota_blocked":$OTA_BLOCKED,"panel_user":"$PANEL_USER","default_root":$DEFAULT_ROOT,"default_web":$DEFAULT_WEB,"version":"0.2"},"sun":{"rise":"$SUNRISE","set":"$SUNSET"}}
 EOF
         ;;
 
@@ -139,8 +146,40 @@ EOF
         if [ -z "$LATEST" ]; then
             printf '{"panels":[]}\n'
         else
-            awk -F',' '
-            NR==1 {
+            # Last minute each panel produced (Pin >= 5 W), from the per-minute
+            # history. Lets the dashboard tell a panel that died days ago from
+            # ones that are only asleep for the night. Cached for 5 minutes.
+            SEEN="/mnt/ffs/data/opencca/last_seen.cache"
+            mkdir -p /mnt/ffs/data/opencca 2>/dev/null
+            SAGE=999
+            [ -f "$SEEN" ] && SAGE=$(( $(date +%s) - $(date -r "$SEEN" +%s 2>/dev/null || echo 0) ))
+            if [ "$SAGE" -ge 300 ]; then
+                set +f
+                awk -F',' '
+                    FNR==1 { split("",pc); for(i=1;i<=NF;i++) if($i ~ /_Pin$/) { n=$i; sub(/_Pin$/,"",n); sub(/^LMU_/,"",n); pc[i]=n }; next }
+                    { for(i in pc) if(($i+0) >= 5) last[pc[i]]=$1 }
+                    END { for(n in last) { d=last[n]; gsub(/\//,"-",d); print n " " substr(d,1,16) } }
+                ' /mnt/ffs/data/daqs_avg/*.csv 2>/dev/null > "$SEEN.tmp" && mv "$SEEN.tmp" "$SEEN"
+                set -f
+            fi
+            [ -f "$SEEN" ] || : > "$SEEN"
+            # Every optimizer in the site layout. The CCA drops an optimizer
+            # from the CSV header once it stops answering, so without this a
+            # dead panel would vanish from the dashboard instead of showing.
+            SYSCFG=/mnt/ffs/mgmtu/conf/sysconfig.xml
+            [ -f "$SYSCFG" ] || SYSCFG=/dev/null
+            awk -F',' -v SEENF="$SEEN" -v CFGF="$SYSCFG" '
+            FILENAME == SEENF { k = $0; sub(/ .*/, "", k); v = $0; sub(/^[^ ]* /, "", v); seen[k] = v; next }
+            FILENAME == CFGF {
+                if ($0 ~ /<Module / && match($0, /Data="[^"]*"/)) {
+                    lb = substr($0, RSTART + 6, RLENGTH - 7); sub(/^LMU_/, "", lb)
+                    if (lb != "" && !(lb in cfg)) { cfg[lb] = 1; corder[++nc] = lb }
+                    # optimizer serial (the code printed on its label)
+                    if (lb != "" && match($0, / ID="[0-9A-Fa-f]+"/)) ser[lb] = toupper(substr($0, RSTART + 5, RLENGTH - 6))
+                }
+                next
+            }
+            FNR==1 {
                 for(i=1;i<=NF;i++) {
                     h[i]=$i
                     if($i ~ /_Pin$/) pin[++np]=i
@@ -176,11 +215,20 @@ EOF
                     br=brs[base "_BRSSI"]+0
                     id=idn[base "_ID"]+0
                     pl=plc[base "_PLC RSSI"]+0
+                    done[name]=1
                     if(p>1) printf ","
-                    printf "{\"label\":\"%s\",\"power\":%s,\"vin\":%s,\"vout\":%s,\"temp\":%s,\"rssi\":%s,\"iin\":%s,\"pwm\":%s,\"status\":%s,\"flags\":%s,\"brssi\":%s,\"id\":%s,\"plcrssi\":%s}",name,$pi+0,$vi+0,$vo+0,$ti+0,$ri+0,$ii+0,$pw+0,$st+0,$fl+0,$br+0,$id+0,$pl+0
+                    printf "{\"label\":\"%s\",\"power\":%s,\"vin\":%s,\"vout\":%s,\"temp\":%s,\"rssi\":%s,\"iin\":%s,\"pwm\":%s,\"status\":%s,\"flags\":%s,\"brssi\":%s,\"id\":%s,\"plcrssi\":%s,\"last_seen\":\"%s\",\"serial\":\"%s\"}",name,$pi+0,$vi+0,$vo+0,$ti+0,$ri+0,$ii+0,$pw+0,$st+0,$fl+0,$br+0,$id+0,$pl+0,seen[name],ser[name]
+                }
+                # configured but absent from the CSV: not reporting
+                sep = np ? "," : ""
+                for(c=1;c<=nc;c++) {
+                    name=corder[c]
+                    if(name in done) continue
+                    printf "%s{\"label\":\"%s\",\"power\":null,\"online\":false,\"last_seen\":\"%s\",\"serial\":\"%s\"}",sep,name,seen[name],ser[name]
+                    sep=","
                 }
                 printf "]}\n"
-            }' "$LATEST"
+            }' "$SEEN" "$SYSCFG" "$LATEST"
         fi
         ;;
 
@@ -195,11 +243,17 @@ EOF
         fi
         if [ "$REGEN" -eq 1 ]; then
             set +f
-            awk -F',' '
+            # Per-minute history (about three weeks at most) merged with the
+            # per-day file kept by sbin/opencca_history.sh, which survives the
+            # datacleaner and a wipe of /mnt/ffs. Per day the larger value wins.
+            DAILYF=/mnt/ffs/data/opencca/daily_panels.txt
+            [ -f "$DAILYF" ] || DAILYF=/dev/null
+            awk -F',' -v DF="$DAILYF" '
+                FILENAME==DF{if(split($0,a," ")==3)sv[a[1]]+=a[3];next}
                 FNR==1{split("",pci);npc=0;for(i=1;i<=NF;i++)if($i~/_Pin$/)pci[++npc]=i;next}
                 {d=substr($1,1,10);gsub(/\//,"-",d);t=0;for(p=1;p<=npc;p++){v=$(pci[p])+0;if(v>0)t+=v}day[d]+=t}
-                END{for(d in day)printf "%s %d\n",d,int(day[d]/60)}
-            ' /mnt/ffs/data/daqs_avg/*.csv 2>/dev/null > "$CACHE.tmp" && mv "$CACHE.tmp" "$CACHE"
+                END{for(d in day){w=int(day[d]/60);if(w>sv[d])sv[d]=w}for(d in sv)printf "%s %d\n",d,sv[d]}
+            ' "$DAILYF" /mnt/ffs/data/daqs_avg/*.csv 2>/dev/null > "$CACHE.tmp" && mv "$CACHE.tmp" "$CACHE"
             set -f
         fi
         NOW=$(date +%s)
@@ -216,7 +270,9 @@ EOF
         for I in 6 5 4 3 2 1 0; do
             DAY=$(date -d @$((NOW - I * 86400)) '+%Y-%m-%d')
             WH=$(grep "^$DAY " "$CACHE" 2>/dev/null | awk '{print $2}')
-            [ -z "$WH" ] && WH=0
+            # no data for that day (before the history starts): null, not 0
+            [ -z "$WH" ] && WH=null
+            [ $I -eq 0 ] && [ "$WH" = null ] && WH=0
             [ $FIRST -eq 0 ] && printf ','
             printf '%s' "$WH"
             FIRST=0
@@ -529,6 +585,30 @@ EOF
             "$_ep_day" "$_ep_night" "$_ep_mode" "$_EP_RISE" "$_EP_SET"
         ;;
 
+    histstore)
+        # Panel history kept by sbin/opencca_history.sh, and the optional USB copy.
+        DAILYF=/mnt/ffs/data/opencca/daily_panels.txt
+        DAYS=0; FIRST=""
+        if [ -s "$DAILYF" ]; then
+            DAYS=$(cut -d' ' -f1 "$DAILYF" | sort -u | wc -l)
+            FIRST=$(head -n 1 "$DAILYF" | cut -d' ' -f1)
+        fi
+        CFGOK=false; [ -s /mnt/config/opencca-daily.txt ] && CFGOK=true
+        USBM=false; USBW=false; FREE=0; ARCH=0; LAST=""
+        if grep -q " /mnt/usb " /proc/mounts 2>/dev/null; then
+            USBM=true
+            grep " /mnt/usb " /proc/mounts | grep -q "[ ,]rw[ ,]" && USBW=true
+            FREE=$(df -k /mnt/usb 2>/dev/null | awk 'NR==2{print int($4/1024)}')
+            if [ -d /mnt/usb/opencca-history ]; then
+                ARCH=$(du -sk /mnt/usb/opencca-history 2>/dev/null | awk '{print int($1/1024)}')
+                LAST=$(date -r /mnt/usb/opencca-history/daily_panels.txt '+%Y-%m-%d %H:%M' 2>/dev/null)
+            fi
+        fi
+        EN=false; grep -q '^USB_ARCHIVE=1' /mnt/ffs/etc/opencca-history.conf 2>/dev/null && EN=true
+        printf '{"days":%s,"first":"%s","config_copy":%s,"usb":%s,"usb_writable":%s,"usb_enabled":%s,"usb_free_mb":%s,"usb_archive_mb":%s,"usb_last":"%s"}\n' \
+            "${DAYS:-0}" "$FIRST" "$CFGOK" "$USBM" "$USBW" "$EN" "${FREE:-0}" "${ARCH:-0}" "$LAST"
+        ;;
+
     pwcheck)
         DEFAULT_ROOT=false; is_default_password "$(root_hash_now)" && DEFAULT_ROOT=true
         DEFAULT_WEB=false; is_default_password "$(web_hash_now)" && DEFAULT_WEB=true
@@ -536,7 +616,7 @@ EOF
         ;;
 
     *)
-        printf '{"error":"unknown view","views":["status","panels","chart","services","storage","history","topology","meter","system","series","lda","timing","ecopush","pwcheck"]}\n'
+        printf '{"error":"unknown view","views":["status","panels","chart","services","storage","history","topology","meter","system","series","lda","timing","ecopush","pwcheck","histstore"]}\n'
         ;;
     esac
     exit 0
@@ -665,6 +745,21 @@ case "$action" in
     telnet_stop)
         killall telnetd 2>/dev/null
         json_reply '200 OK' true 'Telnet stopped.'
+        ;;
+    hist_usb_on)
+        grep " /mnt/usb " /proc/mounts 2>/dev/null | grep -q "[ ,]rw[ ,]" \
+            || json_reply '409 Conflict' false 'No writable USB stick found.'
+        mount -o remount,rw /mnt/ffs 2>/dev/null
+        echo 'USB_ARCHIVE=1' > /mnt/ffs/etc/opencca-history.conf || json_reply '500 Internal Server Error' false 'Could not save the setting.'
+        sync
+        [ -x /mnt/ffs/sbin/opencca_history.sh ] && /mnt/ffs/sbin/opencca_history.sh </dev/null >/dev/null 2>&1 &
+        json_reply '200 OK' true 'USB copy enabled.'
+        ;;
+    hist_usb_off)
+        mount -o remount,rw /mnt/ffs 2>/dev/null
+        rm -f /mnt/ffs/etc/opencca-history.conf
+        sync
+        json_reply '200 OK' true 'USB copy disabled. Files already on the stick are kept.'
         ;;
     ssh_boot_on)
         mount -o remount,rw /mnt/ffs 2>/dev/null

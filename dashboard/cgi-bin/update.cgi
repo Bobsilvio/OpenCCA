@@ -15,6 +15,7 @@ case "$REQUEST_METHOD" in
   case "$(param view "${QUERY_STRING:-}")" in
    status)  exec "$UPDATER" status ;;
    check)   exec "$UPDATER" check ;;
+   notice)  exec "$UPDATER" notice ;;
    install) exec "$INSTALLER" status ;;
    backup)  exec "$INSTALLER" backup-download "$(param token "${QUERY_STRING:-}")" ;;
    *) json '400 Bad Request' false 'Vista non valida.' ;;
@@ -30,9 +31,11 @@ case "$REQUEST_METHOD" in
   body=$(dd bs=1 count="$CONTENT_LENGTH" 2>/dev/null)
   case "$(param action "$body")" in
    fetch)   exec "$UPDATER" fetch "$(param tag "$body")" ;;
+   ignore)  exec "$UPDATER" ignore "$(param tag "$body")" ;;
    backup)  exec "$INSTALLER" backup ;;
-   install) [ "$(param confirm "$body")" = SAVED ] || json '400 Bad Request' false 'Confermare il salvataggio del backup.'
-            exec "$INSTALLER" install "$(param hash "$body")" SAVED ;;
+   install) c=$(param confirm "$body")
+            case "$c" in SAVED|SKIP) ;; *) json '400 Bad Request' false 'Confermare il salvataggio del backup o la scelta di saltarlo.' ;; esac
+            exec "$INSTALLER" install "$(param hash "$body")" "$c" ;;
    reboot)  exec "$INSTALLER" reboot ;;
    discard) exec "$INSTALLER" discard ;;
    *) json '400 Bad Request' false 'Azione non valida.' ;;

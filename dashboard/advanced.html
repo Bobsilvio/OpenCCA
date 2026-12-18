@@ -12,8 +12,8 @@
   <link rel="manifest" href="manifest.json" crossorigin="use-credentials">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
-  <link rel="stylesheet" href="style.css?v=961ae8d6">
-  <script src="lang.js?v=fcdff403"></script>
+  <link rel="stylesheet" href="style.css?v=2a0ede46">
+  <script src="lang.js?v=1faf9bd0"></script>
 </head>
 <body data-page="adv">
 
@@ -191,6 +191,24 @@
       <p class="card-note" data-i18n="lda_help">Serves the plant's live data as a Modbus RTU slave on the CCA's RS485 port, so an external Modbus master (datalogger, PLC, or a gateway to Home Assistant) can read it locally, without the cloud. Enable it only if a device is wired to the RS485 port.</p>
       <p class="card-note" id="lda-status-text" data-i18n="checking">Checking...</p>
       <div class="btn-row" id="lda-buttons"></div>
+    </section>
+
+    <section class="card" id="hist-card">
+      <div class="card-head"><h2 data-i18n="panel_history">Panel history</h2></div>
+      <p class="card-note" data-i18n="hist_help">Every hour the CCA saves each panel's daily energy in two places that are never erased together, so the history survives the nightly integrity check and firmware updates.</p>
+      <p class="card-note" id="hist-status" data-i18n="checking">Checking...</p>
+      <div class="kv-list" id="hist-usb-row" hidden>
+        <div class="kv kv-toggle">
+          <span class="k" data-i18n="hist_usb">Full copy on USB stick</span>
+          <span class="v">
+            <label class="toggle-label" for="hist-usb-toggle">
+              <input type="checkbox" id="hist-usb-toggle">
+              <span class="toggle-track"><i class="toggle-thumb"></i></span>
+            </label>
+          </span>
+        </div>
+      </div>
+      <p class="card-note" id="hist-usb-note"></p>
     </section>
 
     <section class="card">
@@ -403,6 +421,6 @@
     </a>
   </nav>
 
-  <script src="app.js?v=0fbc2ae2"></script>
+  <script src="app.js?v=742e36c3"></script>
 </body>
 </html>

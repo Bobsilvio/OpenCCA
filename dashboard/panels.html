@@ -12,8 +12,8 @@
   <link rel="manifest" href="manifest.json" crossorigin="use-credentials">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
-  <link rel="stylesheet" href="style.css?v=961ae8d6">
-  <script src="lang.js?v=fcdff403"></script>
+  <link rel="stylesheet" href="style.css?v=2a0ede46">
+  <script src="lang.js?v=1faf9bd0"></script>
 </head>
 <body data-page="panels">
 
@@ -102,6 +102,7 @@
               <th data-sort="brssi" class="x" data-i18n="beacon">Beacon</th>
               <th data-sort="id" class="x" data-i18n="opt_id">Opt ID</th>
               <th data-sort="plcrssi" class="x" data-i18n="plc">PLC</th>
+              <th class="ser" data-i18n="serial">Serial</th>
             </tr>
           </thead>
           <tbody id="ptableBody"><tr><td colspan="15"><div class="card-spinner"></div></td></tr></tbody>
@@ -120,6 +121,7 @@
       <div class="sheet-title">
         <h2><span id="sheetPower">--</span><small>W</small></h2>
         <p id="sheetSub">&nbsp;</p>
+        <p class="sheet-serial" id="sheetSerial" hidden></p>
       </div>
       <button type="button" class="icon-btn" id="sheetClose" aria-label="Close">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
@@ -202,6 +204,6 @@
     </a>
   </nav>
 
-  <script src="app.js?v=0fbc2ae2"></script>
+  <script src="app.js?v=742e36c3"></script>
 </body>
 </html>

@@ -16,6 +16,7 @@
     timeout: 30000,
     peakW: 0,                  // array nameplate in W (e.g. 20 * 400 = 8000). 0 = learn the highest total seen
     nightW: 5,                 // below this total the array is treated as idle
+    faultGapMs: 20 * 3600000,  // silent this long while the rest produced = fault
     lowRatio: 0.7,             // a panel under 70% of its string median is flagged
     lowMinW: 20                // ...but only when the string median is above this
   };
@@ -86,13 +87,26 @@
   /* ---------- Toast ------------------------------------------------------ */
 
   var toastTimer = null;
-  function toast(msg, kind) {
+  function toast(msg, kind, ms) {
     var el = $('toast');
     if (!el) { return; }
     el.textContent = msg;
     el.className = 'toast show' + (kind ? ' ' + kind : '');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { el.className = 'toast'; }, 3200);
+    toastTimer = setTimeout(function () { el.className = 'toast'; }, ms || 3200);
+  }
+  // After a reboot request: say it takes about two minutes, keep the message up,
+  // and reload the page once the CCA answers again. Polling starts after 30 s so
+  // the old system, still shutting down, is not mistaken for the new one.
+  function waitReboot() {
+    toast(t('reboot_wait'), 'info', 300000);
+    setTimeout(function () {
+      setInterval(function () {
+        fetch(location.pathname + '?_=' + Date.now(), { cache: 'no-store', method: 'HEAD' })
+          .then(function (r) { if (r && (r.ok || r.status === 401)) { location.reload(); } })
+          .catch(function () { });
+      }, 5000);
+    }, 30000);
   }
 
   /* ---------- Number tween ---------------------------------------------- */
@@ -184,6 +198,28 @@
     return { k: s[0] || 'label', dir: s[1] === '-1' ? -1 : 1 };
   })();
 
+  // "YYYY-MM-DD HH:MM" in the CCA's local time -> ms, or null
+  function parseLocalTs(v) {
+    var m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/.exec(String(v || ''));
+    return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]).getTime() : null;
+  }
+  // short "when": 10:19 today, otherwise 14/12 10:19
+  function fmtWhen(ms) {
+    var d = new Date(ms), n = new Date();
+    function p2(x) { return (x < 10 ? '0' : '') + x; }
+    var hm = p2(d.getHours()) + ':' + p2(d.getMinutes());
+    return d.toDateString() === n.toDateString() ? hm : p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + ' ' + hm;
+  }
+  // Outside daylight: before sunrise + 1 h or after sunset - 1 h, when the
+  // gateway knows the sun times; otherwise trust the production level alone.
+  function darkNow() {
+    function mins(hm) { var m = /^(\d\d?):(\d\d)/.exec(hm || ''); return m ? +m[1] * 60 + +m[2] : null; }
+    var r = mins(S.sun.rise), st = mins(S.sun.set);
+    if (r === null || st === null) { return true; }
+    var d = new Date(), now = d.getHours() * 60 + d.getMinutes();
+    return now < r + 60 || now > st - 60;
+  }
+
   function normalizePanels(data) {
     var arr = Array.isArray(data) ? data : (data && (data.panels || data.data)) || [];
     var out = [];
@@ -201,7 +237,10 @@
         temp: num(d.temp), rssi: num(d.rssi),
         pwm: num(d.pwm), status: num(d.status), flags: num(d.flags),
         brssi: num(d.brssi), id: num(d.id), plcrssi: num(d.plcrssi),
+        serial: String(d.serial || '').replace(/[^0-9A-Fa-f]/g, '').toUpperCase(),
         online: power !== null && d.online !== false,
+        lastSeen: parseLocalTs(d.last_seen),
+        fault: false, standby: false,
         low: false, rank: null
       });
     }
@@ -213,9 +252,16 @@
 
   function analyse(panels) {
     var ctx = { maxPower: 0, maxVin: 0, total: 0, online: 0, tempSum: 0, tempN: 0, tempMax: null, best: null, low: [], off: [], strings: {}, order: [] };
-    var i, p, s;
+    var i, p, s, arrLast = null;
+    for (i = 0; i < panels.length; i++) {
+      if (panels[i].lastSeen && (arrLast === null || panels[i].lastSeen > arrLast)) { arrLast = panels[i].lastSeen; }
+    }
     for (i = 0; i < panels.length; i++) {
       p = panels[i];
+      p.fault = false; p.standby = false;
+      if (p.online && !(p.power >= 1) && arrLast !== null && (!p.lastSeen || arrLast - p.lastSeen > CFG.faultGapMs)) {
+        p.online = false;
+      }
       s = ctx.strings[p.string];
       if (!s) { s = ctx.strings[p.string] = { name: p.string, panels: [], total: 0, median: 0 }; ctx.order.push(p.string); }
       s.panels.push(p);
@@ -249,6 +295,20 @@
     var ranked = panels.filter(function (x) { return x.online; }).sort(function (a, b) { return b.power - a.power; });
     for (i = 0; i < ranked.length; i++) { ranked[i].rank = i + 1; }
     ctx.night = ctx.total < CFG.nightW;
+
+    // A silent panel is a fault only when it stopped producing well before the
+    // rest of the array (dead for hours or days). When the whole array went
+    // quiet together at dusk, the optimizers are simply asleep: standby.
+    ctx.standby = [];
+    for (i = 0; i < ctx.off.length; i++) {
+      p = ctx.off[i];
+      p.fault = arrLast !== null && (!p.lastSeen || arrLast - p.lastSeen > CFG.faultGapMs);
+    }
+    if (ctx.night && darkNow()) {
+      ctx.standby = ctx.off.filter(function (x) { return !x.fault; });
+      ctx.off = ctx.off.filter(function (x) { return x.fault; });
+      for (i = 0; i < ctx.standby.length; i++) { ctx.standby[i].standby = true; }
+    }
     return ctx;
   }
 
@@ -299,7 +359,12 @@
     // stats
     setText('statActive', String(c.online));
     setText('statActiveOf', '/' + n);
-    setText('statActiveSub', c.off.length ? c.off.length + ' ' + t('not_reporting') : t('all_reporting'));
+    var faults = c.off.filter(function (p) { return p.fault; });
+    setText('statActiveSub',
+      faults.length && faults.length === c.off.length
+        ? (faults.length === 1 ? t('down_one', faults[0].label) : t('down_many', faults.length))
+        : c.off.length ? c.off.length + ' ' + t('not_reporting')
+        : c.standby.length ? t('standby_night') : t('all_reporting'));
 
     var bestTile = document.querySelector('.stat.link-best');
     if (bestTile) { bestTile.classList.toggle('is-link', !!(c.best && !c.night)); }
@@ -335,8 +400,17 @@
     }
     if (c.off.length) {
       kind = 'bad';
-      html = t('not_rep_insight', names(c.off));
+      var dead = c.off.filter(function (p) { return p.fault; });
+      if (dead.length === c.off.length && dead.length === 1) {
+        var d1 = dead[0], nm = '<b>' + esc(d1.label) + '</b>';
+        html = d1.lastSeen ? t('silent_one', nm, fmtWhen(d1.lastSeen)) : t('silent_never', nm);
+      } else if (dead.length === c.off.length) {
+        html = t('silent_many', names(dead));
+      } else {
+        html = t('not_rep_insight', names(c.off));
+      }
       if (c.low.length) { html += ' ' + t('below_median', names(c.low)); }
+      if (c.standby.length) { html += ' ' + t('others_standby'); }
     } else if (c.low.length) {
       kind = 'warn';
       var worst = c.low.slice().sort(function (a, b) { return b.deficit - a.deficit; })[0];
@@ -411,16 +485,18 @@
       var has = v !== null;
       var r = has ? clamp(m.ratio(v, c), 0, 1) : 0;
 
-      el.classList.toggle('is-off', !p.online);
+      el.classList.toggle('is-off', !p.online && !p.standby);
+      el.classList.toggle('is-standby', !!p.standby);
+      el.classList.toggle('is-fault', !p.online && p.fault);
       el.classList.toggle('is-idle', idle || (p.online && !has));
       el.classList.toggle('is-low', p.low);
       el.classList.toggle('is-selected', S.selected === p.label);
       el.style.setProperty('--c', has && !idle ? m.color(r) : 'transparent');
       el.style.setProperty('--f', has && !idle ? r.toFixed(3) : '0');
-      el.children[1].textContent = !p.online ? 'off' : has ? m.text(v) : '--';
+      el.children[1].textContent = p.standby ? '\u2013' : !p.online ? 'off' : has ? m.text(v) : '--';
       el.children[2].textContent = p.online ? m.unit : '';
       el.setAttribute('aria-label', t('panel') + ' ' + p.label + ', ' +
-        (!p.online ? 'not reporting' : has ? m.text(v) + ' ' + m.unit : 'no value') +
+        (p.standby ? 'standby' : !p.online ? 'not reporting' : has ? m.text(v) + ' ' + m.unit : 'no value') +
         (p.low ? ', underperforming' : ''));
     }
 
@@ -492,21 +568,22 @@
       var p = rows[i];
       var r = p.online && c.maxPower > 0 ? clamp(p.power / c.maxPower, 0, 1) : 0;
       var cls = [];
-      if (!p.online) { cls.push('is-off'); }
+      if (!p.online) { cls.push(p.standby ? 'is-standby' : 'is-off'); }
+      if (p.fault && !p.online) { cls.push('is-fault'); }
       if (p.low) { cls.push('is-low'); }
       html += '<tr tabindex="0" data-label="' + esc(p.label) + '"' + (cls.length ? ' class="' + cls.join(' ') + '"' : '') + '>' +
         '<td class="txt"><i class="ptable-dot" style="--c:' + (p.online && !c.night ? heat(r) : 'transparent') + '"></i>' + esc(p.label) + '</td>';
       for (j = 0; j < TCOLS.length; j++) {
         var k = TCOLS[j];
         if (k === 'power') {
-          html += '<td class="pw" style="--f:' + (c.night ? 0 : r).toFixed(3) + '">' + (p.online ? tcell(p, k) : esc(t('off'))) + '</td>';
+          html += '<td class="pw" style="--f:' + (c.night ? 0 : r).toFixed(3) + '">' + (p.online ? tcell(p, k) : p.standby ? '\u2013' : esc(t('off'))) + '</td>';
         } else {
           html += '<td' + (j >= 8 ? ' class="x"' : '') + '>' + tcell(p, k) + '</td>';
         }
       }
-      html += '</tr>';
+      html += '<td class="ser">' + (p.serial ? esc(p.serial) : '--') + '</td></tr>';
     }
-    if (!rows.length) { html = '<tr class="ptable-empty"><td colspan="15">--</td></tr>'; }
+    if (!rows.length) { html = '<tr class="ptable-empty"><td colspan="16">--</td></tr>'; }
 
     // rebuild only on content change so hover, focus and scroll survive the 10 s poll
     if (html !== tableHtml) {
@@ -622,13 +699,16 @@
     chip.style.setProperty('--c', p.online && !c.night ? heat(ratio) : 'transparent');
 
     setText('sheetPower', p.online ? fix(p.power, p.power < 100 ? 1 : 0) : '--');
-    setText('sheetSub', !p.online ? t('not_rep_long')
+    var ser = $('sheetSerial');
+    if (ser) { ser.hidden = !p.serial; ser.textContent = p.serial ? t('serial') + ' ' + p.serial : ''; }
+    setText('sheetSub', p.standby ? t('standby_long')
+      : !p.online ? t('not_rep_long') + (p.fault && p.lastSeen ? ' \u00b7 ' + t('last_output', fmtWhen(p.lastSeen)) : '')
       : p.low ? t('underp_detail', p.deficit, p.string)
       : c.night ? t('idle')
       : (p.string ? t('string_x', p.string) + ' - ' : '') + t('operating'));
 
     var meter = $('sheetMeter');
-    meter.className = 'meter' + (!p.online ? ' bad' : p.low ? ' warn' : '');
+    meter.className = 'meter' + (p.standby ? '' : !p.online ? ' bad' : p.low ? ' warn' : '');
     meter.firstElementChild.style.width = (c.night ? 0 : ratio * 100).toFixed(1) + '%';
     setText('sheetPct', p.online && !c.night ? Math.round(ratio * 100) + '%' : '--');
 
@@ -731,16 +811,17 @@
 
   function renderWeek(data) {
     var labels = ((data && data.labels) || []).map(fmtDateEU);
-    var values = ((data && data.values) || []).map(function (v) { return num(v) || 0; });
+    // null = no data for that day (history starts later): no bar, left out of the average
+    var values = ((data && data.values) || []).map(function (v) { return num(v); });
     var n = values.length;
 
     if (n) {
-      var sum = 0;
-      for (var i = 0; i < n; i++) { sum += values[i]; }
-      S.todayWh = values[n - 1];
+      var sum = 0, have = 0;
+      for (var i = 0; i < n; i++) { if (values[i] !== null) { sum += values[i]; have++; } }
+      S.todayWh = values[n - 1] || 0;
       tween('today', S.todayWh / 1000, function (v) { setText('statToday', v.toFixed(1)); });
       setText('weekTotal', fmtKwh(sum));
-      setText('weekAvg', fmtKwh(sum / n));
+      setText('weekAvg', have ? fmtKwh(sum / have) : '--');
       if (n > 1 && values[n - 2] > 0) {
         var d = Math.round((values[n - 1] / values[n - 2] - 1) * 100);
         setText('statTodaySub', (d >= 0 ? '+' : '') + d + '% ' + t('vs_yesterday'));
@@ -754,12 +835,12 @@
       var note = $('weekNote');
       note.hidden = false;
       note.textContent = n
-        ? labels.map(function (l, i) { return l + ': ' + fmtKwh(values[i]); }).join('  ·  ')
+        ? labels.map(function (l, i) { return l + ': ' + (values[i] === null ? '--' : fmtKwh(values[i])); }).join('  ·  ')
         : t('no_history');
       return;
     }
 
-    var kwh = values.map(function (v) { return v / 1000; });
+    var kwh = values.map(function (v) { return v === null ? null : v / 1000; });
     var colors = values.map(function (v, i) { return i === n - 1 ? '#ffb300' : 'rgba(0,230,118,.55)'; });
     var ch = S.charts.week;
     if (ch) {
@@ -891,15 +972,24 @@
     var el = $('live');
     if (!el) { return; }
     var age = S.lastOk ? Math.round((Date.now() - S.lastOk) / 1000) : null;
-    var cls, txt;
+    // pre: words dropped on narrow screens (the dot colour carries the state);
+    // txt: the part always shown.
+    var cls, txt, pre = '';
     if (DEMO) { cls = 'is-demo'; txt = t('demo_data'); }
     else if (age === null) { cls = S.failed ? 'is-down' : ''; txt = S.failed ? 'Offline' : 'Connecting'; }
-    else if (S.failed || age * 1000 > CFG.pollPanels * 3) { cls = S.failed ? 'is-down' : 'is-stale'; txt = t('last_data') + ' ' + fmtAge(age); }
-    else if (S.dataTs && (Date.now() - S.dataTs) > 900000) { cls = 'is-stale'; txt = t('last_reading') + ' ' + new Date(S.dataTs).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}); }
+    else if (S.failed || age * 1000 > CFG.pollPanels * 3) { cls = S.failed ? 'is-down' : 'is-stale'; pre = t('last_data'); txt = fmtAge(age); }
+    else if (S.dataTs && (Date.now() - S.dataTs) > 900000) { cls = 'is-stale'; pre = t('last_reading'); txt = new Date(S.dataTs).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}); }
     else { cls = 'is-live'; txt = age < 3 ? t('live') : t('live') + ' · ' + fmtAge(age); }
     el.className = 'live ' + cls;
-    setText('liveText', txt);
+    el.title = pre ? pre + ' ' + txt : txt;
+    var lt = $('liveText');
+    if (lt) {
+      var html = (pre ? '<span class="live-pre">' + esc(pre) + ' </span>' : '') + esc(txt);
+      if (lt.innerHTML !== html) lt.innerHTML = html;
+    }
   }
+  // Elapsed time for install/backup phases: seconds up to a minute, then minutes.
+  function fmtDur(s) { s = Math.max(0, Math.round(s)); return s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + ('0' + s % 60).slice(-2) + 's'; }
   function fmtAge(s) { return s < 60 ? s + 's' : s < 3600 ? Math.floor(s / 60) + 'm' : Math.floor(s / 3600) + 'h'; }
 
   function every(fn, ms) {
@@ -938,7 +1028,8 @@
           index: m ? parseInt(m[2], 10) : 999,
           power: null, vin: null, vout: null, iin: null, temp: null, rssi: null,
           pwm: null, status: null, flags: null, brssi: null, id: null, plcrssi: null,
-          online: false, low: false, rank: null
+          serial: String(S.topo[i].serial || '').replace(/[^0-9A-Fa-f]/g, '').toUpperCase(),
+          online: false, lastSeen: null, fault: false, standby: false, low: false, rank: null
         });
       }
     }
@@ -1863,6 +1954,13 @@
     return { date: day, pv: pv, home: home, grid: grid, bat: bat, soc: soc };
   }
 
+  // local "YYYY-MM-DD HH:MM", offset in minutes from now
+  function demoTs(minOff) {
+    var d = new Date(Date.now() + minOff * 60000);
+    function p2(x) { return (x < 10 ? '0' : '') + x; }
+    return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+  }
+
   function demoData(view, extra) {
     if (view === 'series') { return demoSeries(extra); }
     var i, t = Date.now() / 1000;
@@ -1875,7 +1973,7 @@
           if (label === 'B4') { k *= 0.52; }              // shaded
           var p = Math.max(0, 318 * k);
           if (label === 'B9') {                           // not reporting
-            out.push({ label: label, power: null, vin: null, vout: null, temp: null, rssi: 0, iin: null });
+            out.push({ label: label, power: null, vin: null, vout: null, temp: null, rssi: 0, iin: null, last_seen: demoTs(-26 * 60) });
             continue;
           }
           var vin = 33.5 + 2 * Math.sin(i + s) + (label === 'B4' ? -3 : 0);
@@ -1883,7 +1981,8 @@
             label: label, power: +p.toFixed(1), vin: +vin.toFixed(1),
             vout: +(vin * (0.9 + 0.08 * Math.sin(i))).toFixed(1),
             temp: +(41 + 6 * Math.sin(i * 0.9 + s) + (label === 'A7' ? 9 : 0)).toFixed(1),
-            rssi: Math.round(150 + 60 * Math.sin(i * 2.1 + s)), iin: +(p / vin).toFixed(2)
+            rssi: Math.round(150 + 60 * Math.sin(i * 2.1 + s)), iin: +(p / vin).toFixed(2),
+            last_seen: demoTs(-1)
           });
         }
       }
@@ -2004,13 +2103,25 @@
       if (el) {
         el.innerHTML = '';
         el.className = 'svc-grid';
-        var svcNames = ['ssh', 'telnet', 'bluetooth', 'mesh', 'cloud', 'web', 'cron'];
-        svcNames.forEach(function (name) {
-          var s = svc[name];
+        // [key, label, process] - OpenCCA add-ons first, then the Tigo daemons
+        var SVCS = [
+          ['opencca', 'opencca :8080', 'httpd'], ['recovery', 'recovery :8088', 'httpd'],
+          ['ssh', 'ssh', 'dropbear'], ['telnet', 'telnet', 'telnetd'],
+          ['ftp', 'ftp', 'tcpsvd ftpd'], ['mqtt', 'mqtt', 'opencca-mqtt'],
+          ['tailscale', 'tailscale', 'tailscaled'],
+          ['web', 'web :80', 'httpd'], ['cloud', 'datacenter', 'dcid'],
+          ['tigocloud', 'tigo cloud', 'tigocloudd'], ['datasync', 'datasync', 'datasyncd'],
+          ['lda', 'local data', 'localdataserverd'], ['modbus', 'modbus', 'modbusd'],
+          ['mesh', 'mesh', 'meshdcd'], ['bluetooth', 'bluetooth', 'btserver'], ['cron', 'cron', 'crond']
+        ];
+        SVCS.forEach(function (d) {
+          var s = svc[d[0]];
           if (!s) return;
+          if (d[0] === 'tailscale' && s.installed === false) return;
           var row = document.createElement('div');
           row.className = 'kv ' + (s.running ? 'is-on' : 'is-off');
-          row.innerHTML = '<span class="k">' + esc(name) + '</span><span class="v"><span class="pill ' + (s.running ? 'pill-green' : 'pill-dim') + '">' + (s.running ? t('running') : t('stopped')) + '</span></span>';
+          row.title = d[2] + (s.pid ? ' (pid ' + s.pid + ')' : '');
+          row.innerHTML = '<span class="k">' + esc(d[1]) + '</span><span class="v"><span class="pill ' + (s.running ? 'pill-green' : 'pill-dim') + '">' + (s.running ? t('running') : t('stopped')) + '</span></span>';
           el.appendChild(row);
         });
       }
@@ -2054,6 +2165,29 @@
     });
   }
 
+  function loadHist() {
+    api('histstore').then(function (d) {
+      if (!d) return;
+      var st = $('hist-status'), row = $('hist-usb-row'), note = $('hist-usb-note'), tog = $('hist-usb-toggle');
+      if (st) {
+        st.textContent = d.days ? t('hist_days', d.days, fmtDateEU(d.first)) : t('hist_none');
+      }
+      if (!row || !note || !tog) return;
+      // The USB option exists only with a stick plugged in; nothing is written until it is turned on.
+      row.hidden = !(d.usb && d.usb_writable);
+      tog.checked = !!d.usb_enabled;
+      if (!d.usb) {
+        note.textContent = t('hist_no_usb');
+      } else if (!d.usb_writable) {
+        note.textContent = t('hist_usb_ro');
+      } else if (d.usb_enabled) {
+        note.textContent = t('hist_usb_state', d.usb_archive_mb, d.usb_last || '--', d.usb_free_mb);
+      } else {
+        note.textContent = t('hist_usb_off');
+      }
+    }).catch(function () {});
+  }
+
   function initAdv() {
     // One-time form value load (outside poll to avoid race)
     api('timing').then(function (d) {
@@ -2086,6 +2220,20 @@
       });
     });
 
+
+    loadHist();
+    var histTog = $('hist-usb-toggle');
+    if (histTog) histTog.addEventListener('change', function () {
+      var action = histTog.checked ? 'hist_usb_on' : 'hist_usb_off';
+      fetch(CFG.api, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'action=' + action + '&confirm=YES' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          toast(d.message || '', d.ok ? 'ok' : 'error');
+          if (!d.ok) { histTog.checked = !histTog.checked; }
+          setTimeout(loadHist, 3000);
+        })
+        .catch(function () { toast(t('request_failed'), 'error'); histTog.checked = !histTog.checked; });
+    });
 
     bindBootToggle('ssh-boot-toggle', 'ssh_boot_on', 'ssh_boot_off');
     bindBootToggle('telnet-boot-toggle', 'telnet_boot_on', 'telnet_boot_off');
@@ -2460,6 +2608,48 @@
     }).catch(function () {});
   }
 
+  // New signed release found by the daily check on the CCA: a banner on every
+  // page (except Update, which lists it) with Update and Ignore, plus a dot on
+  // the Update tab. Ignore skips only that version; the next one shows again.
+  function checkUpdateNotice() {
+    if (DEMO) { return; }
+    fetch('/cgi-bin/update.cgi?view=notice', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+      var old = $('upd-banner');
+      if (old) { old.parentNode.removeChild(old); }
+      var show = !!(d && d.ok && d.show && d.build);
+      var tab = document.querySelector('.tabbar a[href="update.html"]');
+      if (tab) { tab.classList.toggle('has-update', show); }
+      var m = document.querySelector('main');
+      if (!show || !m || document.body.getAttribute('data-page') === 'update') { return; }
+      var b = document.createElement('div');
+      b.id = 'upd-banner';
+      b.className = 'upd-banner';
+      b.setAttribute('role', 'status');
+      b.innerHTML = '<div class="upd-banner-txt"><b></b><span></span></div>' +
+        '<div class="upd-banner-act"><a class="btn primary" href="update.html"></a><button type="button" class="btn"></button></div>';
+      b.querySelector('b').textContent = t('upd_banner', d.build);
+      b.querySelector('.upd-banner-txt span').textContent = d.notes || '';
+      b.querySelector('a').textContent = t('upd_banner_go');
+      var skip = b.querySelector('button');
+      skip.textContent = t('upd_banner_skip');
+      skip.addEventListener('click', function () {
+        skip.disabled = true;
+        fetch('/cgi-bin/update.cgi', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: 'action=ignore&tag=' + encodeURIComponent(d.tag) })
+          .then(function (r) { return r.json(); })
+          .then(function (x) {
+            if (!x || !x.ok) { throw new Error((x && x.message) || ''); }
+            if (b.parentNode) { b.parentNode.removeChild(b); }
+            if (tab) { tab.classList.remove('has-update'); }
+            toast(t('upd_banner_skipped', d.build), 'ok', 6000);
+          })
+          .catch(function (e) { skip.disabled = false; toast((e && e.message) || t('gw_not_responding'), 'error'); });
+      });
+      var pw = $('pw-default-banner');
+      m.insertBefore(b, pw ? pw.nextSibling : m.firstChild);
+    }).catch(function () {});
+  }
+
   function doAdvAction(action) {
     var body = 'action=' + encodeURIComponent(action) + '&confirm=YES';
 
@@ -2487,6 +2677,7 @@
     fetch(CFG.api, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body })
       .then(function (r) { return r.json(); })
       .then(function (d) {
+        if (d.ok && action === 'reboot') { waitReboot(); return; }
         if (d.ok) {
           toast(d.message || t('done'), 'ok');
           if (action === 'root' && $('root-password')) $('root-password').value = '';
@@ -2522,8 +2713,16 @@
       sel.appendChild(o);
     });
     sel.value = window.OC_LANG || 'en';
-    sel.addEventListener('change', function () { setLang(sel.value); });
-    setLang(sel.value);
+    // Show a short code (IT) in the bar; the native picker still lists full names.
+    var pick = document.createElement('label');
+    pick.className = 'lang-pick';
+    var code = document.createElement('span');
+    code.className = 'lang-code'; code.setAttribute('aria-hidden', 'true');
+    sel.parentNode.insertBefore(pick, sel);
+    pick.appendChild(code); pick.appendChild(sel);
+    function showCode() { code.textContent = sel.value.toUpperCase(); }
+    sel.addEventListener('change', function () { setLang(sel.value); showCode(); });
+    setLang(sel.value); showCode();
   }
 
   function doneLoading() {
@@ -2797,13 +2996,13 @@
     function workPaint() {
       if (!work.id) return;
       var el = $(work.id); if (!el) return;
-      var s = el.querySelector('.secs'); if (s) s.textContent = workElapsed() + 's';
+      var s = el.querySelector('.secs'); if (s) s.textContent = fmtDur(workElapsed());
     }
     function working(id, txt, key) {
       var el = $(id); if (!el) return;
       if (work.key !== key) { work.key = key; work.id = id; work.t0 = Date.now(); }
       el.className = 'card-note addon-ok working';
-      el.innerHTML = '<span class="spin"></span>' + esc(txt || '') + ' <span class="secs">' + workElapsed() + 's</span>';
+      el.innerHTML = '<span class="spin"></span>' + esc(txt || '') + ' <span class="secs">' + fmtDur(workElapsed()) + '</span>';
       if (!work.iv) work.iv = setInterval(workPaint, 1000);
       workPaint();
     }
@@ -2828,13 +3027,15 @@
     function closeInst() {
       var v = $('inst-view'); if (v) v.hidden = true;
       instOpen = false; instStepCur = null;
+      instProgress(0, 0);
       document.body.classList.remove('inst-lock');
       if (instIv) { clearInterval(instIv); instIv = null; }
       if (pingIv) { clearInterval(pingIv); pingIv = null; }
     }
     function instStep(active) {
       if (active !== instStepCur) { instStepCur = active; instT0 = Date.now(); }
-      var ai = INST_STEPS.indexOf(active);
+      // 'done': every step completed (new boot confirmed)
+      var ai = active === 'done' ? INST_STEPS.length : INST_STEPS.indexOf(active);
       Array.prototype.forEach.call(document.querySelectorAll('#inst-steps li'), function (li) {
         var i = INST_STEPS.indexOf(li.getAttribute('data-step'));
         li.className = i < ai ? 'done' : (i === ai ? 'active' : '');
@@ -2843,8 +3044,9 @@
     function instWorking(msg) {
       var el = $('upd-install-msg'); if (!el) return;
       el.className = 'inst-msg working';
-      el.innerHTML = '<span class="spin"></span>' + esc(msg || '') + ' <span class="secs" id="instSecs">0s</span>';
-      if (!instIv) instIv = setInterval(function () { var s = $('instSecs'); if (s) s.textContent = Math.max(0, Math.round((Date.now() - instT0) / 1000)) + 's'; }, 1000);
+      var secs = fmtDur((Date.now() - instT0) / 1000);
+      el.innerHTML = '<span class="spin"></span>' + esc(msg || '') + ' <span class="secs" id="instSecs">' + secs + '</span>';
+      if (!instIv) instIv = setInterval(function () { var s = $('instSecs'); if (s) s.textContent = fmtDur((Date.now() - instT0) / 1000); }, 1000);
     }
     function instMsg(msg, err) {
       if (instIv) { clearInterval(instIv); instIv = null; }
@@ -2852,39 +3054,77 @@
       el.className = 'inst-msg' + (err ? ' err' : '');
       el.textContent = msg || '';
     }
-    function startPing() {
-      instStep('reboot'); instWorking(t('flash_reboot_msg'));
+    // Download progress bar: the status reports bytes written so far (got) and
+    // the manifest size (total); speed and time left come from the last sample.
+    var prog = { got: 0, ts: 0, bps: 0 };
+    function fmtMB(b) { return (b / 1048576).toFixed(1); }
+    function instProgress(got, total) {
+      var box = $('inst-prog'); if (!box) return;
+      if (!(total > 0)) { box.hidden = true; prog.got = 0; prog.ts = 0; prog.bps = 0; return; }
+      got = Math.min(Math.max(got || 0, 0), total);
+      var now = Date.now();
+      if (prog.ts && got >= prog.got && now > prog.ts) {
+        var inst = (got - prog.got) * 1000 / (now - prog.ts);
+        prog.bps = prog.bps ? prog.bps * 0.6 + inst * 0.4 : inst;
+      }
+      prog.got = got; prog.ts = now;
+      var pct = Math.floor(got * 100 / total);
+      box.hidden = false;
+      $('inst-prog-fill').style.width = pct + '%';
+      $('inst-prog-track').setAttribute('aria-valuenow', String(pct));
+      setText('inst-prog-pct', pct + '%');
+      var info = fmtMB(got) + ' / ' + fmtMB(total) + ' MB';
+      if (prog.bps > 1024 && got < total) {
+        info += ' \u00b7 ' + (prog.bps >= 1048576 ? (prog.bps / 1048576).toFixed(1) + ' MB/s' : Math.round(prog.bps / 1024) + ' KB/s');
+        info += ' \u00b7 ~' + fmtDur(Math.max(1, (total - got) / prog.bps));
+      }
+      setText('inst-prog-info', info);
+    }
+    // Reboot: "about two minutes" plus a timer that counts from the click (kept
+    // across a reload in sessionStorage). The CCA keeps answering for a few
+    // seconds after the click, so the reload check starts 30 s after it.
+    var RB_KEY = 'opencca-reboot-t0';
+    function startPing(clicked) {
+      var t0 = 0;
+      try { if (clicked) sessionStorage.setItem(RB_KEY, String(Date.now())); t0 = +sessionStorage.getItem(RB_KEY) || 0; } catch (e) { }
+      if (Date.now() - t0 > 600000) t0 = clicked ? Date.now() : 0;
+      instStep('reboot');
+      if (t0) instT0 = t0;
+      instWorking(t('reboot_wait'));
       if (pingIv) { return; }
-      pingIv = setInterval(function () {
-        fetch(location.pathname + '?_=' + Date.now(), { cache: 'no-store', method: 'HEAD' })
-          .then(function (r) { if (r && (r.ok || r.status === 401)) { location.reload(); } })
-          .catch(function () { });
-      }, 3000);
+      pingIv = setTimeout(function () {
+        pingIv = setInterval(function () {
+          fetch(location.pathname + '?_=' + Date.now(), { cache: 'no-store', method: 'HEAD' })
+            .then(function (r) { if (r && (r.ok || r.status === 401)) { location.reload(); } })
+            .catch(function () { });
+        }, 3000);
+      }, Math.max(0, 30000 - (Date.now() - (t0 || Date.now()))));
     }
     function fmtSize(b) { return b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.round(b / 1024) + ' KB'; }
     function schedule(ms) { clearTimeout(timer); timer = setTimeout(refresh, ms); }
 
-    function releaseRowHtml(r) {
-      var h = '<div class="upd-release-head"><strong>' + esc(r.build || r.tag) + '</strong> ';
+    function releaseRowHtml(r, lead) {
+      var ver = '<span class="upd-rel-ver">' + esc(r.build || r.tag) + '</span>';
       if (r.signed === false) {
-        h += '<span class="badge warn">' + t('upd_unsigned') + '</span></div>';
-      } else {
-        h += '<span class="badge accent">' + t(r.type === 'patch' ? 'upd_patch' : 'upd_image') + '</span> ';
-        h += '<span class="badge ok">' + t('upd_signed') + '</span></div>';
-        h += '<p class="card-note">' + fmtSize(r.size);
-        if (r.type === 'patch') h += ' &middot; ' + t('upd_requires') + ' ' + esc(r.requires);
-        h += '</p>';
-        if (r.notes) h += '<p class="card-note">' + esc(r.notes) + '</p>';
-        h += '<div class="btn-row"><button type="button" class="btn accent" data-tag="' + esc(r.tag) + '"' +
-          (r.installable ? '' : ' disabled') + '>' + t(r.installable ? 'upd_fetch' : 'upd_not_installable') + '</button></div>';
+        return '<div class="upd-rel-head">' + ver + '<span class="upd-chip warn">' + t('upd_unsigned') + '</span></div>';
       }
+      var h = '';
+      if (lead && r.newer) h += '<div class="upd-rel-eyebrow"><span class="upd-dot" aria-hidden="true"></span>' + t('upd_avail') + '</div>';
+      h += '<div class="upd-rel-head">' + ver + '<span class="upd-chip ok"><span aria-hidden="true">&#10003;</span>' + t('upd_signed') + '</span></div>';
+      h += '<div class="upd-rel-meta"><span>' + t(r.type === 'patch' ? 'upd_patch' : 'upd_image') + '</span><span>' + fmtSize(r.size) + '</span>';
+      if (r.type === 'patch') h += '<span>' + t('upd_requires') + ' ' + esc(r.requires) + '</span>';
+      h += '</div>';
+      if (r.notes) h += '<p class="upd-rel-notes">' + esc(r.notes) + '</p>';
+      h += '<button type="button" class="btn block upd-rel-cta ' + (lead ? 'primary' : 'accent') + '" data-tag="' + esc(r.tag) + '"' +
+        (r.installable ? '' : ' disabled') + '>' + (r.installable ? '<span class="upd-ico" aria-hidden="true">&#8595;</span>' : '') +
+        '<span>' + t(r.installable ? 'upd_fetch' : 'upd_not_installable') + '</span></button>';
       return h;
     }
 
-    function releaseRow(r) {
+    function releaseRow(r, lead) {
       var row = document.createElement('div');
-      row.className = 'upd-release';
-      row.innerHTML = releaseRowHtml(r);
+      row.className = 'upd-release' + (lead ? ' is-lead' : '');
+      row.innerHTML = releaseRowHtml(r, lead);
       return row;
     }
 
@@ -2896,7 +3136,7 @@
       var list = (d.releases || []).filter(function (r) { return r.signed === false || r.newer; });
       note('upd-check-msg', list.length ? '' : t('upd_none'));
       if (!list.length) return;
-      box.appendChild(releaseRow(list[0]));
+      box.appendChild(releaseRow(list[0], true));
       var older = list.slice(1);
       if (!older.length) return;
       var tog = document.createElement('button');
@@ -2925,21 +3165,39 @@
         .then(function () { $('upd-check').disabled = false; doneLoading(); });
     }
 
-    var PH_STEP = { preparing_backup: 'backup', ready: 'backup', preflight: 'install', installing: 'install', verifying: 'install', installed: 'reboot', rebooting: 'reboot' };
+    // Installer phase -> stepper step. uploading/validating are the installer
+    // receiving and checking the downloaded IMG, so they belong to Verify: an
+    // unmapped phase used to fall back to Install, making the stepper jump
+    // ahead and then back to Backup once the installer reached ready.
+    var PH_STEP = { uploading: 'verify', validating: 'verify', preparing_backup: 'backup', ready: 'backup', preflight: 'install', installing: 'install', verifying: 'install', installed: 'reboot', rebooting: 'reboot', booted: 'done' };
+    // A finished install (booted) is shown once as a success; after Done the
+    // job is discarded so the view does not reopen on every visit. The id is
+    // also remembered locally for backends that refuse discard after install.
+    var DONE_KEY = 'opencca-inst-done';
+    function doneSeen(id) { try { return !!id && localStorage.getItem(DONE_KEY) === id; } catch (e) { return false; } }
+    function finishInst() {
+      if (inst && inst.id) { try { localStorage.setItem(DONE_KEY, inst.id); } catch (e) { } }
+      post('action=discard').catch(function () { });
+      closeInst();
+    }
     function renderInstaller(d) {
       inst = d;
       var ph = d.phase || 'idle';
       if (ph === 'idle' || ph === 'refused') { return; }
+      if (ph === 'booted' && doneSeen(d.id)) { return; }
       openInst(d.build || '');
       if (ph === 'error') { instMsg(d.msg, true); }
-      else { instStep(PH_STEP[ph] || 'install'); if (BUSY_INS[ph]) { instWorking(d.msg); } else { instMsg(d.msg); } }
+      else if (ph === 'booted') { try { sessionStorage.removeItem(RB_KEY); } catch (e) { } instStep('done'); instMsg(d.msg); $('upd-install-msg').className = 'inst-msg ok'; }
+      else { instStep(PH_STEP[ph] || instStepCur || 'verify'); if (BUSY_INS[ph]) { instWorking(d.msg); } else { instMsg(d.msg); } }
       var ready = ph === 'ready';
       $('upd-backup').hidden = !(ready && !d.backup_token);
+      $('upd-skip-backup').hidden = !(ready && !d.backup_token);
       $('upd-backup-step').hidden = !(ready && d.backup_token);
       if (ready && d.backup_token) $('upd-backup-link').href = UPD + '?view=backup&token=' + encodeURIComponent(d.backup_token);
       $('upd-reboot').hidden = ph !== 'installed';
+      $('upd-done').hidden = ph !== 'booted';
       $('upd-discard').hidden = !(ready || ph === 'error');
-      $('inst-close').hidden = ph !== 'error';
+      $('inst-close').hidden = !(ph === 'error' || ph === 'booted');
       if (ph === 'rebooting') { startPing(); }
       if (BUSY_INS[ph] && ph !== 'rebooting') schedule(3000);
     }
@@ -2948,14 +3206,25 @@
       getJSON('?view=status').then(function (s) {
         $('upd-current').textContent = s.current || '?';
         if (BUSY_UPD[s.phase]) {
-          openInst();
+          openInst((s.tag || '').replace(/^v/, ''));
           instStep(s.phase === 'downloading' ? 'download' : (s.phase === 'verifying' ? 'verify' : 'install'));
           instWorking(s.message);
-          schedule(2000); return null;
+          var dl = s.phase === 'downloading' && s.total > 0;
+          instProgress(dl ? s.got : 0, dl ? s.total : 0);
+          schedule(dl ? 1000 : 2000); return null;
         }
+        instProgress(0, 0);
         if (s.phase === 'error' && instOpen) { instMsg(s.message, true); $('upd-discard').hidden = false; $('inst-close').hidden = false; }
         return getJSON('?view=install').then(renderInstaller);
-      }).catch(function () { schedule(5000); }).then(doneLoading);
+      }).catch(function () { if (instOpen && !pingIv) instWorking(t('upd_net_lost')); schedule(5000); }).then(doneLoading);
+    }
+
+    // A network error on an action does not mean the action failed: the CCA may
+    // have started it and only the reply was lost (phone screen locked, Wi-Fi
+    // hiccup). Say so and keep polling, so the real state shows up again.
+    function netLost() {
+      if (instOpen) instWorking(t('upd_net_lost'));
+      schedule(3000);
     }
 
     function act(body, confirmKey) {
@@ -2963,7 +3232,7 @@
       post(body).then(function (d) {
         if (d.ok === false) note('upd-install-msg', d.message || d.msg, true);
         schedule(800);
-      }).catch(function (e) { note('upd-install-msg', 'Error: ' + e, true); });
+      }).catch(netLost);
     }
 
     $('upd-check').addEventListener('click', check);
@@ -2977,13 +3246,23 @@
       post('action=fetch&tag=' + encodeURIComponent(b.getAttribute('data-tag'))).then(function (d) {
         if (d.ok === false) { instMsg(d.message, true); $('inst-close').hidden = false; return; }
         schedule(800);
-      }).catch(function (e) { instMsg('Error: ' + e, true); $('inst-close').hidden = false; });
+      }).catch(netLost);
     });
     $('upd-backup').addEventListener('click', function () {
       instStep('backup'); instWorking(t('upd_prepare_backup'));
-      post('action=backup').then(function (d) { if (d.ok === false) instMsg(d.message || d.msg, true); schedule(800); }).catch(function (e) { instMsg('Error: ' + e, true); });
+      post('action=backup').then(function (d) { if (d.ok === false) instMsg(d.message || d.msg, true); schedule(800); }).catch(netLost);
     });
     $('upd-saved').addEventListener('change', function () { $('upd-install').disabled = !this.checked; });
+    $('upd-skip-backup').addEventListener('click', function () {
+      if (!inst) return;
+      if (!confirm(t('upd_confirm_skip'))) return;
+      instStep('install'); instWorking(t('flash_install_msg'));
+      $('upd-backup').hidden = true; $('upd-skip-backup').hidden = true; $('upd-discard').hidden = true; $('inst-close').hidden = true;
+      post('action=install&confirm=SKIP&hash=' + encodeURIComponent(inst.hash)).then(function (d) {
+        if (d.ok === false) { instMsg(d.message || d.msg, true); $('upd-discard').hidden = false; return; }
+        schedule(800);
+      }).catch(netLost);
+    });
     $('upd-install').addEventListener('click', function () {
       if (!inst) return;
       if (!confirm(t('upd_confirm_install'))) return;
@@ -2992,24 +3271,25 @@
       post('action=install&confirm=SAVED&hash=' + encodeURIComponent(inst.hash)).then(function (d) {
         if (d.ok === false) { instMsg(d.message || d.msg, true); $('upd-discard').hidden = false; return; }
         schedule(800);
-      }).catch(function (e) { instMsg('Error: ' + e, true); });
+      }).catch(netLost);
     });
     $('upd-reboot').addEventListener('click', function () {
       if (!confirm(t('upd_confirm_reboot'))) return;
       $('upd-reboot').hidden = true;
       post('action=reboot').then(function (d) {
         if (d.ok === false) { instMsg(d.message || d.msg, true); $('upd-reboot').hidden = false; return; }
-        startPing();
-      }).catch(function () { startPing(); });
+        startPing(true);
+      }).catch(function () { startPing(true); });
     });
     $('upd-discard').addEventListener('click', function () {
       if (!confirm(t('upd_confirm_discard'))) return;
       post('action=discard').then(function (d) {
         if (d.ok === false) { instMsg(d.message || d.msg, true); return; }
         closeInst(); schedule(800);
-      }).catch(function (e) { instMsg('Error: ' + e, true); });
+      }).catch(netLost);
     });
-    $('inst-close').addEventListener('click', closeInst);
+    $('inst-close').addEventListener('click', function () { if (inst && inst.phase === 'booted') finishInst(); else closeInst(); });
+    $('upd-done').addEventListener('click', finishInst);
 
     refresh();
   }
@@ -3046,6 +3326,7 @@
     initCollapse(page || 'page');
     var init = { solar: initOverview, panels: initPanels, trend: initTrend, diag: initDiag, adv: initAdv, addons: initAddons, update: initUpdate }[page];
     checkDefaultPw();
+    checkUpdateNotice();
     try {
       if (init) { init(); }
     } catch (err) {
