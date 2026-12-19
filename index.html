@@ -608,10 +608,6 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
         <span><strong data-i18n="opt_ssh">SSH attivo ad ogni avvio</strong><em data-i18n="opt_ssh_d">Accesso root via terminale, ripristinato ad ogni boot.</em></span>
       </label>
       <label class="opt-row">
-        <input type="checkbox" id="optWebPwd" checked>
-        <span><strong data-i18n="opt_webpwd">Password web = <code>$olar</code></strong><em data-i18n="opt_webpwd_d">Serve all'integrazione Home Assistant / tigosolar-local per leggere i dati (Basic auth porta 80). Togli solo se usi una password web personale.</em></span>
-      </label>
-      <label class="opt-row">
         <input type="checkbox" id="optTelnet">
         <span><strong data-i18n="opt_telnet">Telnet ad ogni avvio (porta 2323)</strong><em data-i18n="opt_telnet_d">Shell di recovery senza password. Comodo ma insicuro: lascialo spento se non serve.</em></span>
       </label>
@@ -858,8 +854,6 @@ it: {
   opts_apply: 'Queste opzioni si applicano installando OpenCCA.',
   opt_ssh: 'SSH attivo ad ogni avvio',
   opt_ssh_d: 'Accesso root via terminale, ripristinato ad ogni boot.',
-  opt_webpwd: 'Password web = <code>$olar</code>',
-  opt_webpwd_d: "Serve all'integrazione Home Assistant / tigosolar-local per leggere i dati (Basic auth porta 80). Togli solo se usi una password web personale.",
   opt_telnet: 'Telnet ad ogni avvio (porta 2323)',
   opt_telnet_d: 'Shell di recovery senza password. Comodo ma insicuro: lascialo spento se non serve.',
   opts_note: 'Se imposti una password personale (root o web), viene salvata anche nel backup del CCA: così resta valida anche se il firmware Tigo viene ripristinato.'
@@ -1023,8 +1017,6 @@ en: {
   opts_apply: 'These options apply when installing OpenCCA.',
   opt_ssh: 'SSH enabled on every boot',
   opt_ssh_d: 'Root access via terminal, restored on every boot.',
-  opt_webpwd: 'Web password = <code>$olar</code>',
-  opt_webpwd_d: 'Needed by the Home Assistant / tigosolar-local integration to read data (Basic auth on port 80). Uncheck only if you use a custom web password.',
   opt_telnet: 'Telnet on every boot (port 2323)',
   opt_telnet_d: 'Passwordless recovery shell. Handy but insecure: leave it off unless you need it.',
   opts_note: 'If you set a custom password (root or web), it is also saved into the CCA backup, so it stays valid even if the Tigo firmware is restored.'
@@ -1582,8 +1574,13 @@ function doAction() {
   if (currentChoice === 'a') {
     var opt = function(id) { return document.getElementById(id).checked ? '1' : '0'; };
     var rootpw = document.getElementById('inputPwd').value || '';
-    var env = 'OPT_SSH=' + opt('optSsh') + ' OPT_WEBPWD=' + opt('optWebPwd') +
+    var webpw = document.getElementById('inputWebPwd').value || '';
+    /* The web password is its own step now, so never force it to $olar here
+       (OPT_WEBPWD=0). Pass any custom web password the user set so the install
+       also writes it to the CCA backup and it survives a Tigo revert. */
+    var env = 'OPT_SSH=' + opt('optSsh') + ' OPT_WEBPWD=0' +
               ' OPT_TELNET=' + opt('optTelnet') + ' ROOTPW=' + shQuote(rootpw) +
+              ' WEBPW=' + shQuote(webpw) +
               ' OCCA_PASS=' + shQuote(OVERLAY_TOKEN) +
               (allowUntested ? ' ALLOW_UNTESTED=1' : '') + ' ';
     var cmd = 'wget -O /tmp/mod.sh https://raw.githubusercontent.com/Bobsilvio/OpenCCA/main/mod.sh && ' + env + 'sh /tmp/mod.sh';
