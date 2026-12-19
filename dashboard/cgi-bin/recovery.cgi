@@ -94,20 +94,23 @@ h1 svg{width:24px;height:24px;color:#ff5252}
 
 <div class="card">
   <h2>Restore Base System</h2>
-  <p class="k" style="margin-bottom:8px">Recreates init script, httpd config, enables SSH, blocks OTA. Does NOT touch web files.</p>
+  <p class="k" style="margin-bottom:6px">Repairs the OpenCCA system parts without touching your data or web files. It:</p>
+  <ul class="k" style="margin:0 0 10px 18px;line-height:1.6">
+    <li>recreates the OpenCCA boot script (starts the dashboard httpd on port 8080);</li>
+    <li>rewrites the OpenCCA httpd config;</li>
+    <li>starts SSH now and enables it on every boot (root via terminal);</li>
+    <li>re-arms the Tigo OTA block, so a Tigo update can't overwrite OpenCCA.</li>
+  </ul>
+  <p class="k" style="margin-bottom:8px">Use it if the dashboard, SSH or the OTA block stopped working (e.g. after the nightly integrity check). It does NOT reinstall OpenCCA and does NOT change the web files.</p>
   <button class="btn btn-green" onclick="doAction('restore_base')">Restore base system</button>
 </div>
 
 <div class="card">
-  <h2>Upload Update</h2>
-  <p class="k" style="margin-bottom:8px">Upload a .tar.gz to replace web files.</p>
-  <div class="upload-zone" id="dropZone" onclick="document.getElementById('fileIn').click()">
-    Drop .tar.gz here or click to select
-  </div>
-  <input type="file" id="fileIn" accept=".tar.gz,.tgz" hidden>
-  <div class="upload-name" id="fileName" hidden></div>
-  <div class="progress" id="prog" hidden><i id="progBar"></i></div>
-  <button class="btn btn-green" id="uploadBtn" onclick="doUpload()" hidden>Apply update</button>
+  <h2>Firmware Update</h2>
+  <p class="k" style="margin-bottom:8px">Checks GitHub for the latest signed OpenCCA release. Flashing happens in the guided update portal (makes a backup, then installs and reboots).</p>
+  <div id="fwInfo"></div>
+  <button class="btn btn-blue" id="fwCheckBtn" onclick="checkFirmware()">Check latest version</button>
+  <a class="btn btn-green" id="fwOpenBtn" hidden>Open update portal</a>
 </div>
 
 <pre id="log"></pre>
@@ -115,9 +118,12 @@ h1 svg{width:24px;height:24px;color:#ff5252}
 
 <script>
 var API = location.pathname;
-var uploadFile = null;
+var UPDATE_API = location.pathname.replace(/recovery\.cgi$/, 'update.cgi');
+var UPDATE_PAGE = location.pathname.replace(/cgi-bin\/recovery\.cgi$/, 'update.html');
 
 function $(id) { return document.getElementById(id); }
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; }); }
 
 function toast(msg, cls) {
   var t = $('toast');
@@ -181,48 +187,42 @@ function doAction(action) {
   });
 }
 
-// Upload
-var zone = $('dropZone');
-zone.addEventListener('dragover', function(e){ e.preventDefault(); zone.classList.add('over'); });
-zone.addEventListener('dragleave', function(){ zone.classList.remove('over'); });
-zone.addEventListener('drop', function(e){
-  e.preventDefault(); zone.classList.remove('over');
-  if (e.dataTransfer.files.length) pickFile(e.dataTransfer.files[0]);
-});
-$('fileIn').addEventListener('change', function(){
-  if (this.files.length) pickFile(this.files[0]);
-});
-
-function pickFile(f) {
-  if (!/\.(tar\.gz|tgz)$/i.test(f.name)) { toast('Must be .tar.gz', 'error'); return; }
-  if (f.size > 1048576) { toast('Max 1 MB', 'error'); return; }
-  uploadFile = f;
-  $('fileName').textContent = f.name + ' (' + (f.size/1024).toFixed(1) + ' KB)';
-  $('fileName').hidden = false;
-  $('uploadBtn').hidden = false;
-}
-
-function doUpload() {
-  if (!uploadFile || !confirm('Apply update from ' + uploadFile.name + '?')) return;
-  var prog = $('prog'), bar = $('progBar');
-  prog.hidden = false;
-  var xhr = new XMLHttpRequest();
-  xhr.open('POST', API + '?action=update', true);
-  xhr.setRequestHeader('Content-Type', 'application/octet-stream');
-  xhr.upload.onprogress = function(e) { if (e.lengthComputable) bar.style.width = (e.loaded/e.total*100)+'%'; };
-  xhr.onload = function() {
-    bar.style.width = '100%';
-    try {
-      var d = JSON.parse(xhr.responseText);
-      log(d.message || JSON.stringify(d));
-      toast(d.message || 'Done', d.ok ? 'ok' : 'error');
-    } catch(e) { toast('Failed', 'error'); }
-    uploadFile = null; $('uploadBtn').hidden = true; $('fileName').hidden = true;
-    setTimeout(function(){ prog.hidden = true; }, 2000);
-    loadStatus();
-  };
-  xhr.onerror = function() { toast('Upload failed', 'error'); };
-  xhr.send(uploadFile);
+// Firmware update: check the latest signed release, then hand off to the portal.
+function checkFirmware() {
+  var info = $('fwInfo'), btn = $('fwCheckBtn'), open = $('fwOpenBtn');
+  btn.disabled = true;
+  info.innerHTML = '<p class="k">Checking GitHub...</p>';
+  open.hidden = true;
+  fetch(UPDATE_API + '?view=check', { cache: 'no-store' }).then(function(r){
+    if (r.status === 501) throw new Error('This firmware has no update portal (needs OpenCCA 4.0.8-ct-1 or newer).');
+    return r.json();
+  }).then(function(d) {
+    btn.disabled = false;
+    if (!d || !d.ok) throw new Error((d && d.message) || 'Check failed.');
+    var rel = null, i;
+    for (i = 0; d.releases && i < d.releases.length; i++) {
+      if (d.releases[i].installable) { rel = d.releases[i]; break; }
+    }
+    if (!rel) rel = (d.releases && d.releases[0]) || null;
+    var html = '<div class="row"><span class="k">Installed</span><span class="v">' + esc(d.current || '?') + '</span></div>';
+    if (rel) {
+      html += '<div class="row"><span class="k">Latest</span><span class="v ' + (rel.newer ? 'warn' : 'ok') + '">' + esc(rel.tag || rel.build || '?') + '</span></div>';
+    } else {
+      html += '<div class="row"><span class="k">Latest</span><span class="v k">none found</span></div>';
+    }
+    info.innerHTML = html;
+    if (rel && rel.newer && rel.installable) {
+      open.textContent = 'Flash ' + (rel.tag || rel.build);
+      open.href = UPDATE_PAGE; open.hidden = false;
+      toast('Update available: ' + (rel.tag || rel.build), 'info');
+    } else {
+      toast('Already up to date', 'ok');
+    }
+  }).catch(function(e) {
+    btn.disabled = false;
+    info.innerHTML = '<p class="bad">' + esc(e.message || 'Check failed.') + '</p>';
+    toast('Check failed', 'error');
+  });
 }
 
 loadStatus();
@@ -240,29 +240,6 @@ CROSS=
 case "${HTTP_SEC_FETCH_SITE:-same-origin}" in same-origin|none) ;; *) CROSS=1 ;; esac
 case "${HTTP_ORIGIN:-}" in ''|"http://$HTTP_HOST"|"https://$HTTP_HOST") ;; *) CROSS=1 ;; esac
 [ -z "$CROSS" ] || reply '403 Forbidden' false 'Richiesta da un altro sito rifiutata.'
-
-# Handle binary upload (tar.gz)
-POST_ACTION=$(printf '%s' "${QUERY_STRING:-}" | sed -n 's/.*action=\([a-z_]*\).*/\1/p')
-
-if [ "$POST_ACTION" = "update" ]; then
-    case "$CONTENT_LENGTH" in ''|*[!0-9]*) reply '400 Bad Request' false 'No data.' ;; esac
-    [ "$CONTENT_LENGTH" -gt 0 ] && [ "$CONTENT_LENGTH" -le 1048576 ] || reply '413 Payload Too Large' false 'Max 1 MB.'
-    TMPTAR="/tmp/opencca-recovery-update.$$.tar.gz"
-    cat > "$TMPTAR"
-    FCOUNT=$(tar tzf "$TMPTAR" 2>/dev/null | grep -c '[^/]$')
-    if [ "$FCOUNT" -eq 0 ]; then
-        rm -f "$TMPTAR"
-        reply '400 Bad Request' false 'Invalid or empty tar.gz.'
-    fi
-    mount -o remount,rw /mnt/ffs 2>/dev/null
-    tar xzf "$TMPTAR" -C "$OPENCCA_DIR/" 2>/dev/null
-    RC=$?
-    rm -f "$TMPTAR"
-    [ $RC -ne 0 ] && reply '500 Internal Server Error' false 'Extraction failed.'
-    chmod 755 "$OPENCCA_DIR/cgi-bin/"*.cgi 2>/dev/null
-    sync
-    reply '200 OK' true "Updated $FCOUNT files."
-fi
 
 # Handle url-encoded POST
 case "$CONTENT_TYPE" in application/x-www-form-urlencoded*) ;; *) reply '415 Unsupported' false 'Bad content type.' ;; esac
