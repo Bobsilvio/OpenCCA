@@ -214,6 +214,8 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
 .btn-g:hover:not(:disabled){background:#69f0ae;box-shadow:0 4px 16px rgba(0,230,118,.25)}
 .btn-o{background:var(--amber);color:#000;box-shadow:0 2px 12px rgba(255,171,0,.15)}
 .btn-o:hover:not(:disabled){background:#ffd740}
+.btn-ghost{background:transparent;color:var(--dim);border:1px solid var(--border)}
+.btn-ghost:hover:not(:disabled){border-color:var(--border-hi);color:var(--text)}
 .btn-r{background:var(--red);color:#fff}
 .btn-r:hover:not(:disabled){background:#ff7474}
 .btn-sm{height:28px;padding:0 10px;font-size:11px;border-radius:6px}
@@ -525,6 +527,7 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
     <div class="step" id="step2"></div>
     <div class="step" id="step3"></div>
     <div class="step" id="step4"></div>
+    <div class="step" id="step5"></div>
   </div>
 
   <!-- 1. Device Info -->
@@ -554,22 +557,41 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
   <div class="card c-amber fade-in hidden" id="cardPwd">
     <h2>
       <svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="var(--amber)" stroke-width="2" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
-      <span data-i18n="step3_title">3. Password root</span>
+      <span data-i18n="step3_title">3. Password root (SSH)</span>
     </h2>
-    <p class="card-note" data-i18n="step3_note">Imposta la password dell'utente root. Lascia vuoto per il default <code style="color:var(--amber)">$olar</code>.</p>
-    <label class="field-label" for="inputPwd" data-i18n="lbl_pwd">Nuova password</label>
+    <p class="card-note" data-i18n="step3_note">Password dell'utente root (accesso SSH/terminale). Default <code style="color:var(--amber)">$olar</code>. Lascia tutto com'è e premi Continua, oppure impostane una nuova.</p>
+    <label class="field-label" for="inputPwd" data-i18n="lbl_pwd">Nuova password root</label>
     <input class="field" id="inputPwd" type="password" placeholder="$olar" autocomplete="new-password" maxlength="128">
-    <div class="btn-row"><button class="btn btn-o" id="btnSetPwd" data-i18n="btn_pwd">Imposta password</button></div>
+    <div class="btn-row">
+      <button class="btn btn-o" id="btnSetPwd" data-i18n="btn_pwd">Imposta password</button>
+      <button class="btn btn-ghost" id="btnPwdSkip" data-i18n="btn_keep_default">Continua con $olar</button>
+    </div>
     <div class="result-box" id="resultPwd"></div>
+  </div>
+
+  <!-- 4. Password web (pannello Tigo) -->
+  <div class="card c-amber fade-in hidden" id="cardWebPwd">
+    <h2>
+      <svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="var(--amber)" stroke-width="2" stroke-linecap="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 9h20M6 6.5h.01"/></svg>
+      <span data-i18n="step_web_title">4. Password pannello Tigo</span>
+    </h2>
+    <p class="card-note" data-i18n="step_web_note">Password del pannello web Tigo (porta 80). Utente <code style="color:var(--amber)">Tigo</code>, default <code style="color:var(--amber)">$olar</code>. Lascia com'è e premi Continua, oppure impostane una nuova.</p>
+    <label class="field-label" for="inputWebPwd" data-i18n="lbl_web_pwd">Nuova password web</label>
+    <input class="field" id="inputWebPwd" type="password" placeholder="$olar" autocomplete="new-password" maxlength="128">
+    <div class="btn-row">
+      <button class="btn btn-o" id="btnSetWebPwd" data-i18n="btn_web_pwd">Imposta password web</button>
+      <button class="btn btn-ghost" id="btnWebSkip" data-i18n="btn_keep_default">Continua con $olar</button>
+    </div>
+    <div class="result-box" id="resultWebPwd"></div>
   </div>
 
   <!-- 4. Scelta: OpenCCA o solo root -->
   <div class="card c-blue fade-in hidden" id="cardChoice">
     <h2>
       <svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-      <span data-i18n="step4_title">4. Scegli cosa installare</span>
+      <span data-i18n="step4_title">5. Scegli cosa installare</span>
     </h2>
-    <p class="card-note" data-i18n="step4_note">Il root è attivo. Ora decidi se installare il firmware OpenCCA o fermarti qui.</p>
+    <p class="card-note" data-i18n="step4_note">Il root è attivo. Ora decidi se aggiungere OpenCCA o fermarti qui.</p>
 
     <div class="opts-box">
       <div class="opts-title" data-i18n="opts_title">Opzioni</div>
@@ -726,11 +748,16 @@ it: {
   step2_title: '2. Abilita accesso remoto',
   step2_note: 'Avvia SSH sul CCA. Da questo momento puoi accedere come root via terminale.',
   btn_ssh: 'Abilita SSH',
-  step3_title: '3. Password root',
-  step3_note: "Imposta la password dell'utente root. Lascia vuoto per il default <code style=\"color:var(--amber)\">$olar</code>.",
-  lbl_pwd: 'Nuova password',
+  step3_title: '3. Password root (SSH)',
+  step3_note: "Password dell'utente root (accesso SSH/terminale). Default <code style=\"color:var(--amber)\">$olar</code>. Lascia tutto com'è e premi Continua, oppure impostane una nuova.",
+  lbl_pwd: 'Nuova password root',
   btn_pwd: 'Imposta password',
-  step4_title: '4. Scegli cosa installare',
+  btn_keep_default: 'Continua con $olar',
+  step_web_title: '4. Password pannello Tigo',
+  step_web_note: 'Password del pannello web Tigo (porta 80). Utente <code style="color:var(--amber)">Tigo</code>, default <code style="color:var(--amber)">$olar</code>. Lascia com\'è e premi Continua, oppure impostane una nuova.',
+  lbl_web_pwd: 'Nuova password web',
+  btn_web_pwd: 'Imposta password web',
+  step4_title: '5. Scegli cosa installare',
   step4_note: 'Il root è attivo. Ora decidi se aggiungere OpenCCA o fermarti qui.',
   tag_recommended: 'Consigliato',
   choice_a_title: 'Installa OpenCCA',
@@ -797,8 +824,12 @@ it: {
   log_session_key: 'Session key calcolata',
   log_ssh_start: 'Abilitazione SSH...',
   log_ssh_ok: 'SSH abilitato',
-  log_pwd_start: 'Impostazione password...',
-  log_pwd_ok: 'Password impostata',
+  log_pwd_start: 'Impostazione password root...',
+  log_pwd_ok: 'Password root impostata',
+  log_pwd_keep: 'Password root lasciata al default',
+  log_webpwd_start: 'Impostazione password web...',
+  log_webpwd_ok: 'Password web impostata',
+  log_webpwd_keep: 'Password web lasciata al default',
   log_install_start: '--- INSTALLAZIONE OPENCCA ---',
   log_install_wait: 'Download e installazione in corso... (fino a 2 minuti)',
   log_install_ok: 'Installazione OpenCCA completata',
@@ -877,11 +908,16 @@ en: {
   step2_title: '2. Enable remote access',
   step2_note: 'Starts SSH on the CCA. From this point you can access it as root via terminal.',
   btn_ssh: 'Enable SSH',
-  step3_title: '3. Root password',
-  step3_note: 'Set the root user password. Leave empty for the default <code style="color:var(--amber)">$olar</code>.',
-  lbl_pwd: 'New password',
+  step3_title: '3. Root password (SSH)',
+  step3_note: 'Root user password (SSH / terminal access). Default <code style="color:var(--amber)">$olar</code>. Leave it as is and press Continue, or set a new one.',
+  lbl_pwd: 'New root password',
   btn_pwd: 'Set password',
-  step4_title: '4. Choose what to install',
+  btn_keep_default: 'Continue with $olar',
+  step_web_title: '4. Tigo panel password',
+  step_web_note: 'Tigo web panel password (port 80). User <code style="color:var(--amber)">Tigo</code>, default <code style="color:var(--amber)">$olar</code>. Leave it as is and press Continue, or set a new one.',
+  lbl_web_pwd: 'New web password',
+  btn_web_pwd: 'Set web password',
+  step4_title: '5. Choose what to install',
   step4_note: 'Root is active. Now decide whether to add OpenCCA or stop here.',
   tag_recommended: 'Recommended',
   choice_a_title: 'Install OpenCCA',
@@ -948,8 +984,12 @@ en: {
   log_session_key: 'Session key computed',
   log_ssh_start: 'Enabling SSH...',
   log_ssh_ok: 'SSH enabled',
-  log_pwd_start: 'Setting password...',
-  log_pwd_ok: 'Password set',
+  log_pwd_start: 'Setting root password...',
+  log_pwd_ok: 'Root password set',
+  log_pwd_keep: 'Root password left at default',
+  log_webpwd_start: 'Setting web password...',
+  log_webpwd_ok: 'Web password set',
+  log_webpwd_keep: 'Web password left at default',
   log_install_start: '--- INSTALLING OPENCCA ---',
   log_install_wait: 'Download and installation in progress... (up to 2 minutes)',
   log_install_ok: 'OpenCCA installation completed',
@@ -1090,9 +1130,10 @@ function log(msg, cls) {
 
 function updateSteps(n) {
   currentStep = n;
-  for (var i = 1; i <= 4; i++) {
-    var el = document.getElementById('step' + i);
-    el.className = 'step' + (i < n ? ' done' : (i === n ? ' active' : ''));
+  var steps = document.querySelectorAll('.steps .step');
+  for (var i = 0; i < steps.length; i++) {
+    var k = i + 1;
+    steps[i].className = 'step' + (k < n ? ' done' : (k === n ? ' active' : ''));
   }
 }
 
@@ -1121,7 +1162,7 @@ function selectChoice(c) {
 }
 
 /* Wizard: one card at a time. Show step n's card, hide the others. */
-var STEP_CARDS = { 1: 'cardInfo', 2: 'cardAccess', 3: 'cardPwd', 4: 'cardChoice' };
+var STEP_CARDS = { 1: 'cardInfo', 2: 'cardAccess', 3: 'cardPwd', 4: 'cardWebPwd', 5: 'cardChoice' };
 function advanceTo(n) {
   updateSteps(n);
   Object.keys(STEP_CARDS).forEach(function(k) {
@@ -1138,10 +1179,11 @@ function resetWizard() {
   otaMode = null; otaConfirm = false;
   renderOta();
   var fg = document.getElementById('fwGate'); if (fg) { fg.innerHTML = ''; fg.classList.remove('show'); }
-  ['resultDeviceInfo','resultAccess','resultPwd','resultAction'].forEach(function(id){
+  ['resultDeviceInfo','resultAccess','resultPwd','resultWebPwd','resultAction'].forEach(function(id){
     var el = document.getElementById(id); if (el) { el.textContent = ''; el.classList.remove('show'); }
   });
   document.getElementById('inputPwd').value = '';
+  document.getElementById('inputWebPwd').value = '';
   document.getElementById('optSkip').classList.remove('selected');
   document.getElementById('warnSkip').classList.add('hidden');
   enableActions();
@@ -1362,7 +1404,7 @@ function showResult(id, text) {
   el.textContent = text; el.classList.add('show');
 }
 
-var allBtns = ['btnDeviceInfo','btnAccess','btnSetPwd','btnAction'];
+var allBtns = ['btnDeviceInfo','btnAccess','btnSetPwd','btnPwdSkip','btnSetWebPwd','btnWebSkip','btnAction'];
 function disableActions() { allBtns.forEach(function(id) { var el = document.getElementById(id); if (el) el.disabled = true; }); }
 function enableActions() {
   allBtns.forEach(function(id) { if (id !== 'btnAction') { var el = document.getElementById(id); if (el) el.disabled = false; } });
@@ -1435,6 +1477,39 @@ document.getElementById('btnSetPwd').addEventListener('click', function() {
     if (ok) advanceTo(4);
     enableActions();
   }).catch(function(err) { log('Error: ' + err.message, 'err'); enableActions(); });
+});
+
+document.getElementById('btnPwdSkip').addEventListener('click', function() {
+  if (!connected) return;
+  log(t('log_pwd_keep'), 'info');
+  advanceTo(4);
+});
+
+document.getElementById('btnSetWebPwd').addEventListener('click', function() {
+  if (!connected) return;
+  var pwd = document.getElementById('inputWebPwd').value || '$olar';
+  /* Mirror the recovery web-password flow: md5 crypt hash, rewrite /:Tigo: line,
+     copytoroot, then SIGHUP only the main httpd (-h /mnt/ffs/www), not recovery. */
+  var cmd = "h=$(printf '%s\\n' " + shQuote(pwd) + " | openssl passwd -1 -stdin) && " +
+    "awk '!/^\\/:/' /mnt/ffs/etc/httpd.conf > /tmp/hc.$$ && " +
+    "printf '/:Tigo:%s\\n' \"$h\" >> /tmp/hc.$$ && mv /tmp/hc.$$ /mnt/ffs/etc/httpd.conf && " +
+    "/mnt/ffs/bin/copytoroot.sh etc/httpd.conf && " +
+    "for pid in $(pidof httpd); do a=$(tr '\\000' ' ' < /proc/$pid/cmdline); case \" $a \" in *' -h /mnt/ffs/www '*) kill -HUP $pid;; esac; done; " +
+    "echo WEBPW_SET_OK";
+  disableActions(); log(t('log_webpwd_start'), 'info');
+  sendRawBle('cmd=X;' + cmd + ' #').then(function(result) {
+    showResult('resultWebPwd', result);
+    var ok = result.indexOf('WEBPW_SET_OK') >= 0;
+    log(ok ? t('log_webpwd_ok') : 'Response: ' + result.slice(0, 100), ok ? 'info' : 'warn');
+    if (ok) advanceTo(5);
+    enableActions();
+  }).catch(function(err) { log('Error: ' + err.message, 'err'); enableActions(); });
+});
+
+document.getElementById('btnWebSkip').addEventListener('click', function() {
+  if (!connected) return;
+  log(t('log_webpwd_keep'), 'info');
+  advanceTo(5);
 });
 
 /* Wrap a value in single quotes for the device shell, escaping single quotes. */
