@@ -1039,7 +1039,7 @@ en: {
 };
 
 /* Page revision: bump on every change to this page (YYYY.MM.DD.N). */
-var PAGE_REV = '2026.12.19.4';
+var PAGE_REV = '2026.12.19.5';
 
 var curLang = 'it';
 
@@ -1122,7 +1122,7 @@ var device = null, server = null, writeChar = null, notifyChar = null;
 var connected = false, requestNum = 1, sessionKey = '';
 var respBuffer = '', respReady = false, respResolve = null, respTimeout = null;
 var logLines = 0;
-var currentChoice = '', deviceIp = '';
+var currentChoice = '', deviceIp = '', installing = false;
 var allowUntested = false;  /* set when the user bypasses the firmware check */
 var TESTED_FW = /^v?4\.0\.8-ct(-[0-9]+)?$/;  /* the only tested base */
 var currentStep = 1;
@@ -1253,6 +1253,7 @@ btnScanAll.addEventListener('click', function() { scanForCca(true); });
 
 function scanForCca(all) {
   if (!navigator.bluetooth) { log(t('log_bt_no'), 'err'); return; }
+  installing = false;
   log(all ? t('log_scan_all') : t('log_scan'), 'info');
   btnScan.disabled = true;
   btnScanAll.disabled = true;
@@ -1316,9 +1317,14 @@ btnDisconnect.addEventListener('click', function() {
 
 function onDisconnected() {
   connected = false; writeChar = null; notifyChar = null; sessionKey = '';
-  showDisconnectedView();
+  /* Resolve any pending command first, so the install .then can render its
+     done/reboot notice. */
   if (respResolve) { respResolve('(disconnected)'); respResolve = null; }
   log(t('log_disconnected'), 'warn');
+  /* During install the CCA reboots and BLE drops on purpose: keep the
+     "installed, rebooting, wait ~2 min" view instead of resetting to the start. */
+  if (installing) return;
+  showDisconnectedView();
 }
 
 function onNotify(event) {
@@ -1620,19 +1626,29 @@ function doAction() {
               (allowUntested ? ' ALLOW_UNTESTED=1' : '') + ' ';
     var cmd = 'wget -O /tmp/mod.sh https://raw.githubusercontent.com/Bobsilvio/OpenCCA/main/mod.sh && ' + env + 'sh /tmp/mod.sh';
     disableActions();
+    installing = true;
     log(t('log_install_start'), 'info');
     log(t('log_install_wait'), 'warn');
     sendRawBle('cmd=X;' + cmd + ' #').then(function(result) {
-      showResult('resultAction', result);
-      var ok = result.indexOf('INSTALL_OK') >= 0 || result.indexOf('OK') >= 0 || result.length > 20;
+      /* mod.sh re-launches detached and returns "install started..."; the real
+         work + reboot happen in the background, so a short ack (or the reboot's
+         own disconnect) both mean success. A genuine failure returns an error
+         string without any of these markers. */
+      var ok = result.indexOf('started') >= 0 || result.indexOf('OVERLAY_OK') >= 0 ||
+               result.indexOf('INSTALL_OK') >= 0 || result.indexOf('(disconnected)') >= 0;
       log(ok ? t('log_install_ok') : 'Response: ' + result.slice(0, 200), ok ? 'info' : 'warn');
       if (ok) {
         updateSteps(5);
         var ip = deviceIp || '<IP-CCA>';
-        showResult('resultAction', result + '\n\n' + t('result_done').replace(/\{ip\}/g, ip));
+        showResult('resultAction', t('result_done').replace(/\{ip\}/g, ip));
+        /* Keep installing=true: the CCA reboots shortly and BLE drops; the
+           disconnect handler must keep this message, not reset to the start. */
+      } else {
+        installing = false;
+        showResult('resultAction', result);
       }
       enableActions();
-    }).catch(function(err) { log('Error: ' + err.message, 'err'); enableActions(); });
+    }).catch(function(err) { installing = false; log('Error: ' + err.message, 'err'); enableActions(); });
   } else {
     updateSteps(5);
     var pwd = document.getElementById('inputPwd').value || '$olar';
