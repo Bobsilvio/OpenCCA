@@ -253,6 +253,9 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
 .fw-gate.warn{background:rgba(255,171,0,.08);border-color:rgba(255,171,0,.4)}
 .fw-gate .fw-msg{font-size:13px;line-height:1.5;color:var(--text);margin-bottom:10px}
 .fw-gate .btn{width:100%}
+.spin{display:inline-block;width:15px;height:15px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:spin .7s linear infinite;vertical-align:-2px;margin-right:8px;opacity:.85}
+@keyframes spin{to{transform:rotate(360deg)}}
+.btn-cta.loading svg{display:none}
 
 /* ─── Choice section ─── */
 .choice-section{margin:16px 0}
@@ -736,6 +739,8 @@ it: {
   btn_incompat: 'Browser non compatibile',
   btn_need_https: 'Serve HTTPS (pagina non sicura)',
   scanning: 'Ricerca in corso...',
+  connecting: 'Connessione...',
+  info_loading: 'Lettura info dal CCA...',
   conn_title: 'Connesso',
   status_conn: 'Connesso',
   btn_disconnect: 'Disconnetti',
@@ -902,6 +907,8 @@ en: {
   btn_incompat: 'Browser not compatible',
   btn_need_https: 'HTTPS required (insecure page)',
   scanning: 'Scanning...',
+  connecting: 'Connecting...',
+  info_loading: 'Reading info from the CCA...',
   conn_title: 'Connected',
   status_conn: 'Connected',
   btn_disconnect: 'Disconnect',
@@ -1032,7 +1039,7 @@ en: {
 };
 
 /* Page revision: bump on every change to this page (YYYY.MM.DD.N). */
-var PAGE_REV = '2026.12.19.3';
+var PAGE_REV = '2026.12.19.4';
 
 var curLang = 'it';
 
@@ -1249,7 +1256,8 @@ function scanForCca(all) {
   log(all ? t('log_scan_all') : t('log_scan'), 'info');
   btnScan.disabled = true;
   btnScanAll.disabled = true;
-  btnScan.querySelector('[data-i18n="btn_scan"]').textContent = t('scanning');
+  btnScan.classList.add('loading');
+  btnScan.querySelector('[data-i18n="btn_scan"]').innerHTML = '<span class="spin"></span>' + t('scanning');
 
   navigator.bluetooth.requestDevice(all
     ? { acceptAllDevices: true, optionalServices: [SERVICE_UUID] }
@@ -1260,6 +1268,8 @@ function scanForCca(all) {
     log(t('log_selected') + name, 'info');
     device.addEventListener('gattserverdisconnected', onDisconnected);
     log(t('log_connecting'));
+    var sp = btnScan.querySelector('[data-i18n="btn_scan"]');
+    if (sp) sp.innerHTML = '<span class="spin"></span>' + t('connecting');
     return dev.gatt.connect();
   }).then(function(srv) {
     server = srv;
@@ -1294,6 +1304,7 @@ function scanForCca(all) {
     var accepted = document.getElementById('discAccept').checked;
     btnScan.disabled = !accepted;
     btnScanAll.disabled = !accepted;
+    btnScan.classList.remove('loading');
     var scanSpan = btnScan.querySelector('[data-i18n="btn_scan"]');
     if (scanSpan) scanSpan.textContent = t('btn_scan');
   });
@@ -1441,6 +1452,8 @@ function enableActions() {
 document.getElementById('btnDeviceInfo').addEventListener('click', function() {
   if (!connected) return;
   disableActions(); log(t('log_reading'), 'info');
+  var ig = document.getElementById('fwGate');
+  if (ig) { ig.className = 'fw-gate show'; ig.innerHTML = '<div class="fw-msg"><span class="spin"></span>' + t('info_loading') + '</div>'; }
   sendBleCommand('cmd=DEVICE_INFO').then(function(result) {
     renderDeviceInfo('resultDeviceInfo', result); log(t('log_info_ok'));
     var fw = '';
@@ -1453,7 +1466,11 @@ document.getElementById('btnDeviceInfo').addEventListener('click', function() {
   }).then(function(fw) {
     showFwGate(fw);          /* firmware check decides when to continue to SSH */
     enableActions();
-  }).catch(function(err) { log('Error: ' + err.message, 'err'); enableActions(); });
+  }).catch(function(err) {
+    log('Error: ' + err.message, 'err');
+    var eg = document.getElementById('fwGate'); if (eg) { eg.className = 'fw-gate'; eg.innerHTML = ''; }
+    enableActions();
+  });
 });
 
 /* Firmware gate: 4.0.8-ct is the only tested base. Other builds can proceed
