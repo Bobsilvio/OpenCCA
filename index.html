@@ -719,6 +719,7 @@ it: {
   cr_off_d_android: 'Accendi il Bluetooth del telefono e consenti a Chrome l’accesso ai <strong>Dispositivi nelle vicinanze</strong> (o alla posizione).',
   cr_off_d: 'Accendi il Bluetooth del computer. Se non ha un adattatore Bluetooth, usa un altro dispositivo.',
   cr_no_t: 'Il tuo browser non è compatibile',
+  cr_no_https_t: 'Pagina non sicura: serve HTTPS',
   cr_no_ios: 'Su iPhone e iPad nessun browser supporta Web Bluetooth. Usa un computer con <strong>Chrome</strong> o <strong>Edge</strong>, oppure un telefono Android con <strong>Chrome</strong>.',
   cr_no_firefox: 'Firefox non supporta Web Bluetooth. Apri questa pagina con <strong>Chrome</strong> o <strong>Edge</strong>.',
   cr_no_safari: 'Safari non supporta Web Bluetooth. Apri questa pagina con <strong>Chrome</strong> o <strong>Edge</strong>.',
@@ -733,6 +734,7 @@ it: {
   page_reload: 'Ricarica',
   btn_scan: 'Cerca CCA via Bluetooth',
   btn_incompat: 'Browser non compatibile',
+  btn_need_https: 'Serve HTTPS (pagina non sicura)',
   scanning: 'Ricerca in corso...',
   conn_title: 'Connesso',
   status_conn: 'Connesso',
@@ -883,6 +885,7 @@ en: {
   cr_off_d_android: 'Turn on the phone’s Bluetooth and allow Chrome access to <strong>Nearby devices</strong> (or location).',
   cr_off_d: 'Turn on the computer’s Bluetooth. If it has no Bluetooth adapter, use another device.',
   cr_no_t: 'Your browser is not compatible',
+  cr_no_https_t: 'Insecure page: HTTPS required',
   cr_no_ios: 'No browser on iPhone or iPad supports Web Bluetooth. Use a computer with <strong>Chrome</strong> or <strong>Edge</strong>, or an Android phone with <strong>Chrome</strong>.',
   cr_no_firefox: 'Firefox does not support Web Bluetooth. Open this page in <strong>Chrome</strong> or <strong>Edge</strong>.',
   cr_no_safari: 'Safari does not support Web Bluetooth. Open this page in <strong>Chrome</strong> or <strong>Edge</strong>.',
@@ -897,6 +900,7 @@ en: {
   page_reload: 'Reload',
   btn_scan: 'Scan for CCA via Bluetooth',
   btn_incompat: 'Browser not compatible',
+  btn_need_https: 'HTTPS required (insecure page)',
   scanning: 'Scanning...',
   conn_title: 'Connected',
   status_conn: 'Connected',
@@ -1028,7 +1032,7 @@ en: {
 };
 
 /* Page revision: bump on every change to this page (YYYY.MM.DD.N). */
-var PAGE_REV = '2026.12.19.1';
+var PAGE_REV = '2026.12.19.2';
 
 var curLang = 'it';
 
@@ -1049,7 +1053,6 @@ function setLang(lang) {
   renderRelease();
   renderCompat();
   renderRev();
-  if (typeof applyBtAvailability === 'function') applyBtAvailability();
 }
 
 /* ─── Latest OpenCCA release ─── */
@@ -1126,20 +1129,10 @@ var logBox      = document.getElementById('logBox');
 var logToggle   = document.getElementById('logToggle');
 var logCount    = document.getElementById('logCount');
 
-/* When Web Bluetooth isn't available (insecure context / unsupported browser),
-   show the scan button red and labelled "Browser non compatibile". */
-function applyBtAvailability() {
-  var span = btnScan.querySelector('[data-i18n="btn_scan"]');
-  if (!navigator.bluetooth) {
-    btnScan.disabled = true;
-    btnScan.classList.add('incompat');
-    if (span) span.textContent = t('btn_incompat');
-  } else {
-    btnScan.classList.remove('incompat');
-    if (span) span.textContent = t('btn_scan');
-  }
-}
-applyBtAvailability();
+/* Initial guard: with no Web Bluetooth the scan button starts disabled.
+   renderCompat() owns the red "incompatible" / "needs HTTPS" styling, because it
+   knows the real reason (unsupported browser vs insecure HTTP page). */
+if (!navigator.bluetooth) btnScan.disabled = true;
 
 logToggle.addEventListener('click', function() {
   var open = logBox.classList.toggle('open');
@@ -1776,7 +1769,24 @@ function renderCompat() {
   }
   if (c.state === 'ok') { title = t('cr_ok_t'); detail = t('cr_ok_d'); }
   else if (c.state === 'warn') { title = t('cr_off_t'); detail = t(c.reason === 'android' ? 'cr_off_d_android' : 'cr_off_d'); }
-  else { title = t('cr_no_t'); detail = t('cr_no_' + c.reason); }
+  else { title = t(c.reason === 'insecure' ? 'cr_no_https_t' : 'cr_no_t'); detail = t('cr_no_' + c.reason); }
+
+  /* Reflect the real reason on the scan button: supported browser on an HTTP page
+     needs HTTPS, an unsupported browser is simply incompatible. */
+  var scanBtn = document.getElementById('btnScan');
+  if (scanBtn) {
+    var scanSpan = scanBtn.querySelector('[data-i18n="btn_scan"]');
+    if (c.state === 'no') {
+      scanBtn.disabled = true;
+      scanBtn.classList.add('incompat');
+      if (scanSpan) scanSpan.textContent = t(c.reason === 'insecure' ? 'btn_need_https' : 'btn_incompat');
+    } else {
+      scanBtn.classList.remove('incompat');
+      if (scanSpan) scanSpan.textContent = t('btn_scan');
+      var disc = document.getElementById('discAccept');
+      scanBtn.disabled = !(disc && disc.checked);
+    }
+  }
   if (c.browser !== '?' || c.platform !== '?') {
     env = '<div class="cr-env">' + t('cr_env').replace('{b}', c.browser === '?' ? '—' : c.browser).replace('{p}', c.platform === '?' ? '—' : c.platform) + '</div>';
   }
