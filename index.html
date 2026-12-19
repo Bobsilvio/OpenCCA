@@ -551,6 +551,7 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
     <p class="card-note" data-i18n="step2_note">Avvia SSH sul CCA. Da questo momento puoi accedere come root via terminale.</p>
     <div class="btn-row"><button class="btn btn-g" id="btnAccess" data-i18n="btn_ssh">Abilita SSH</button></div>
     <div class="result-box" id="resultAccess"></div>
+    <div class="fw-gate" id="sshGate"></div>
   </div>
 
   <!-- 3. Password Root -->
@@ -560,11 +561,14 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
       <span data-i18n="step3_title">3. Password root (SSH)</span>
     </h2>
     <p class="card-note" data-i18n="step3_note">Password dell'utente root (accesso SSH/terminale). Default <code style="color:var(--amber)">$olar</code>. Lascia tutto com'è e premi Continua, oppure impostane una nuova.</p>
-    <label class="field-label" for="inputPwd" data-i18n="lbl_pwd">Nuova password root</label>
-    <input class="field" id="inputPwd" type="password" placeholder="$olar" autocomplete="new-password" maxlength="128">
-    <div class="btn-row">
-      <button class="btn btn-o" id="btnSetPwd" data-i18n="btn_pwd">Imposta password</button>
-      <button class="btn btn-ghost" id="btnPwdSkip" data-i18n="btn_keep_default">Continua con $olar</button>
+    <div class="btn-row" id="pwdBtns">
+      <button class="btn btn-g" id="btnPwdSkip" data-i18n="btn_keep_default">Continua con $olar</button>
+      <button class="btn btn-ghost" id="btnPwdMod" data-i18n="btn_change_pwd">Modifica password</button>
+    </div>
+    <div id="pwdEdit" class="hidden">
+      <label class="field-label" for="inputPwd" data-i18n="lbl_pwd">Nuova password root</label>
+      <input class="field" id="inputPwd" type="password" placeholder="$olar" autocomplete="new-password" maxlength="128">
+      <div class="btn-row"><button class="btn btn-o" id="btnSetPwd" data-i18n="btn_pwd">Imposta password</button></div>
     </div>
     <div class="result-box" id="resultPwd"></div>
   </div>
@@ -576,11 +580,14 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
       <span data-i18n="step_web_title">4. Password pannello Tigo</span>
     </h2>
     <p class="card-note" data-i18n="step_web_note">Password del pannello web Tigo (porta 80). Utente <code style="color:var(--amber)">Tigo</code>, default <code style="color:var(--amber)">$olar</code>. Lascia com'è e premi Continua, oppure impostane una nuova.</p>
-    <label class="field-label" for="inputWebPwd" data-i18n="lbl_web_pwd">Nuova password web</label>
-    <input class="field" id="inputWebPwd" type="password" placeholder="$olar" autocomplete="new-password" maxlength="128">
-    <div class="btn-row">
-      <button class="btn btn-o" id="btnSetWebPwd" data-i18n="btn_web_pwd">Imposta password web</button>
-      <button class="btn btn-ghost" id="btnWebSkip" data-i18n="btn_keep_default">Continua con $olar</button>
+    <div class="btn-row" id="webPwdBtns">
+      <button class="btn btn-g" id="btnWebSkip" data-i18n="btn_keep_default">Continua con $olar</button>
+      <button class="btn btn-ghost" id="btnWebMod" data-i18n="btn_change_pwd">Modifica password</button>
+    </div>
+    <div id="webPwdEdit" class="hidden">
+      <label class="field-label" for="inputWebPwd" data-i18n="lbl_web_pwd">Nuova password web</label>
+      <input class="field" id="inputWebPwd" type="password" placeholder="$olar" autocomplete="new-password" maxlength="128">
+      <div class="btn-row"><button class="btn btn-o" id="btnSetWebPwd" data-i18n="btn_web_pwd">Imposta password web</button></div>
     </div>
     <div class="result-box" id="resultWebPwd"></div>
   </div>
@@ -753,6 +760,10 @@ it: {
   lbl_pwd: 'Nuova password root',
   btn_pwd: 'Imposta password',
   btn_keep_default: 'Continua con $olar',
+  btn_change_pwd: 'Modifica password',
+  ssh_ok_msg: 'SSH attivo e in ascolto sulla porta 22. Puoi collegarti: <code style="color:var(--green)">ssh root@{host}</code>',
+  ssh_fail_msg: 'SSH non risulta attivo. Riprova; se continua a fallire, riavvia il CCA.',
+  ssh_retry: 'Riprova',
   step_web_title: '4. Password pannello Tigo',
   step_web_note: 'Password del pannello web Tigo (porta 80). Utente <code style="color:var(--amber)">Tigo</code>, default <code style="color:var(--amber)">$olar</code>. Lascia com\'è e premi Continua, oppure impostane una nuova.',
   lbl_web_pwd: 'Nuova password web',
@@ -823,7 +834,8 @@ it: {
   log_session_get: 'Recupero sessione...',
   log_session_key: 'Session key calcolata',
   log_ssh_start: 'Abilitazione SSH...',
-  log_ssh_ok: 'SSH abilitato',
+  log_ssh_ok: 'SSH abilitato e verificato (porta 22)',
+  log_ssh_fail: 'SSH non verificato:',
   log_pwd_start: 'Impostazione password root...',
   log_pwd_ok: 'Password root impostata',
   log_pwd_keep: 'Password root lasciata al default',
@@ -913,6 +925,10 @@ en: {
   lbl_pwd: 'New root password',
   btn_pwd: 'Set password',
   btn_keep_default: 'Continue with $olar',
+  btn_change_pwd: 'Change password',
+  ssh_ok_msg: 'SSH is up and listening on port 22. You can connect: <code style="color:var(--green)">ssh root@{host}</code>',
+  ssh_fail_msg: 'SSH does not appear to be up. Try again; if it keeps failing, reboot the CCA.',
+  ssh_retry: 'Try again',
   step_web_title: '4. Tigo panel password',
   step_web_note: 'Tigo web panel password (port 80). User <code style="color:var(--amber)">Tigo</code>, default <code style="color:var(--amber)">$olar</code>. Leave it as is and press Continue, or set a new one.',
   lbl_web_pwd: 'New web password',
@@ -983,7 +999,8 @@ en: {
   log_session_get: 'Retrieving session...',
   log_session_key: 'Session key computed',
   log_ssh_start: 'Enabling SSH...',
-  log_ssh_ok: 'SSH enabled',
+  log_ssh_ok: 'SSH enabled and verified (port 22)',
+  log_ssh_fail: 'SSH not verified:',
   log_pwd_start: 'Setting root password...',
   log_pwd_ok: 'Root password set',
   log_pwd_keep: 'Root password left at default',
@@ -1179,6 +1196,9 @@ function resetWizard() {
   otaMode = null; otaConfirm = false;
   renderOta();
   var fg = document.getElementById('fwGate'); if (fg) { fg.innerHTML = ''; fg.classList.remove('show'); }
+  var sg = document.getElementById('sshGate'); if (sg) { sg.innerHTML = ''; sg.classList.remove('show'); }
+  ['pwdEdit','webPwdEdit'].forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.add('hidden'); });
+  ['btnPwdMod','btnWebMod'].forEach(function(id){ var e=document.getElementById(id); if(e) e.classList.remove('hidden'); });
   ['resultDeviceInfo','resultAccess','resultPwd','resultWebPwd','resultAction'].forEach(function(id){
     var el = document.getElementById(id); if (el) { el.textContent = ''; el.classList.remove('show'); }
   });
@@ -1452,15 +1472,42 @@ function continueFromFw(bypass) {
   advanceTo(2);
 }
 
+/* After enabling SSH: confirm it is really up before letting the user continue. */
+function showSshGate(ok) {
+  var g = document.getElementById('sshGate'); if (!g) { if (ok) advanceTo(3); return; }
+  if (ok) {
+    var host = deviceIp || 'IP-del-CCA';
+    g.className = 'fw-gate ok show';
+    g.innerHTML = '<div class="fw-msg">' + t('ssh_ok_msg').replace('{host}', esc(host)) + '</div>' +
+      '<button type="button" class="btn btn-g" onclick="continueFromSsh()">' + t('fw_continue') + '</button>';
+  } else {
+    g.className = 'fw-gate warn show';
+    g.innerHTML = '<div class="fw-msg">' + t('ssh_fail_msg') + '</div>' +
+      '<button type="button" class="btn btn-r" onclick="retrySsh()">' + t('ssh_retry') + '</button>';
+  }
+}
+function continueFromSsh() {
+  var g = document.getElementById('sshGate'); if (g) { g.innerHTML = ''; g.classList.remove('show'); }
+  advanceTo(3);
+}
+function retrySsh() {
+  var g = document.getElementById('sshGate'); if (g) { g.innerHTML = ''; g.classList.remove('show'); }
+  document.getElementById('btnAccess').click();
+}
+
 document.getElementById('btnAccess').addEventListener('click', function() {
   if (!connected) return;
-  var cmd = 'pidof dropbear >/dev/null 2>&1 || dropbear -R 2>/dev/null; pidof dropbear >/dev/null && echo ACCESS_OK || echo ACCESS_FAIL';
+  /* Start dropbear if needed, then verify BOTH the process is alive AND it is
+     listening on tcp/22, so ACCESS_OK means SSH is really reachable. */
+  var cmd = 'pidof dropbear >/dev/null 2>&1 || dropbear -R 2>/dev/null; sleep 1; ' +
+    "if pidof dropbear >/dev/null 2>&1 && netstat -ltn 2>/dev/null | grep -qE '[:.]22[[:space:]]'; " +
+    'then echo ACCESS_OK; else echo ACCESS_FAIL; fi';
   disableActions(); log(t('log_ssh_start'), 'info');
   sendRawBle('cmd=X;' + cmd + ' #').then(function(result) {
     showResult('resultAccess', result);
     var ok = result.indexOf('ACCESS_OK') >= 0;
-    log(ok ? t('log_ssh_ok') : 'Response: ' + result.slice(0, 100), ok ? 'info' : 'warn');
-    if (ok) advanceTo(3);
+    log(ok ? t('log_ssh_ok') : t('log_ssh_fail') + ' ' + result.slice(0, 80), ok ? 'info' : 'warn');
+    showSshGate(ok);
     enableActions();
   }).catch(function(err) { log('Error: ' + err.message, 'err'); enableActions(); });
 });
@@ -1477,6 +1524,12 @@ document.getElementById('btnSetPwd').addEventListener('click', function() {
     if (ok) advanceTo(4);
     enableActions();
   }).catch(function(err) { log('Error: ' + err.message, 'err'); enableActions(); });
+});
+
+document.getElementById('btnPwdMod').addEventListener('click', function() {
+  var e = document.getElementById('pwdEdit'); e.classList.remove('hidden');
+  this.classList.add('hidden');
+  var i = document.getElementById('inputPwd'); if (i) i.focus();
 });
 
 document.getElementById('btnPwdSkip').addEventListener('click', function() {
@@ -1504,6 +1557,12 @@ document.getElementById('btnSetWebPwd').addEventListener('click', function() {
     if (ok) advanceTo(5);
     enableActions();
   }).catch(function(err) { log('Error: ' + err.message, 'err'); enableActions(); });
+});
+
+document.getElementById('btnWebMod').addEventListener('click', function() {
+  var e = document.getElementById('webPwdEdit'); e.classList.remove('hidden');
+  this.classList.add('hidden');
+  var i = document.getElementById('inputWebPwd'); if (i) i.focus();
 });
 
 document.getElementById('btnWebSkip').addEventListener('click', function() {
