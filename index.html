@@ -169,6 +169,8 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
 .btn-cta:hover{transform:translateY(-1px);box-shadow:0 6px 32px rgba(77,142,255,.4),inset 0 1px 0 rgba(255,255,255,.2)}
 .btn-cta:active{transform:translateY(0)}
 .btn-cta:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.btn-cta.incompat,.btn-cta.incompat:disabled{background:var(--red);color:#fff;opacity:1;cursor:not-allowed;transform:none;box-shadow:none}
+.btn-cta.incompat::after{display:none}
 .btn-cta::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.1),transparent);
   transform:translateX(-100%);transition:none}
 .btn-cta:hover::after{transform:translateX(100%);transition:transform .6s}
@@ -730,6 +732,7 @@ it: {
   page_update: 'È online una versione più nuova di questa pagina.',
   page_reload: 'Ricarica',
   btn_scan: 'Cerca CCA via Bluetooth',
+  btn_incompat: 'Browser non compatibile',
   scanning: 'Ricerca in corso...',
   conn_title: 'Connesso',
   status_conn: 'Connesso',
@@ -893,6 +896,7 @@ en: {
   page_update: 'A newer version of this page is online.',
   page_reload: 'Reload',
   btn_scan: 'Scan for CCA via Bluetooth',
+  btn_incompat: 'Browser not compatible',
   scanning: 'Scanning...',
   conn_title: 'Connected',
   status_conn: 'Connected',
@@ -1024,7 +1028,7 @@ en: {
 };
 
 /* Page revision: bump on every change to this page (YYYY.MM.DD.N). */
-var PAGE_REV = '2026.12.16.7';
+var PAGE_REV = '2026.12.19.1';
 
 var curLang = 'it';
 
@@ -1045,6 +1049,7 @@ function setLang(lang) {
   renderRelease();
   renderCompat();
   renderRev();
+  if (typeof applyBtAvailability === 'function') applyBtAvailability();
 }
 
 /* ─── Latest OpenCCA release ─── */
@@ -1121,7 +1126,20 @@ var logBox      = document.getElementById('logBox');
 var logToggle   = document.getElementById('logToggle');
 var logCount    = document.getElementById('logCount');
 
-if (!navigator.bluetooth) btnScan.disabled = true;
+/* When Web Bluetooth isn't available (insecure context / unsupported browser),
+   show the scan button red and labelled "Browser non compatibile". */
+function applyBtAvailability() {
+  var span = btnScan.querySelector('[data-i18n="btn_scan"]');
+  if (!navigator.bluetooth) {
+    btnScan.disabled = true;
+    btnScan.classList.add('incompat');
+    if (span) span.textContent = t('btn_incompat');
+  } else {
+    btnScan.classList.remove('incompat');
+    if (span) span.textContent = t('btn_scan');
+  }
+}
+applyBtAvailability();
 
 logToggle.addEventListener('click', function() {
   var open = logBox.classList.toggle('open');
