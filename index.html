@@ -629,7 +629,7 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
           <li class="pro" data-i18n="choice_a_3">&#10003; Aggiornamenti OpenCCA firmati e controllati</li>
           <li class="pro" data-i18n="choice_a_4">&#10003; Recovery locale: backup, ripristino, gestione accessi</li>
           <li class="pro" data-i18n="choice_a_5">&#10003; SSH e Telnet abilitati automaticamente ad ogni avvio</li>
-          <li class="neutral" data-i18n="choice_a_6">Gli aggiornamenti ufficiali Tigo vengono scaricati ma non installati, finch&eacute; non li sblocchi tu</li>
+          <li class="neutral" data-i18n="choice_a_6">Gli aggiornamenti Tigo sono bloccati del tutto: non vengono n&eacute; scaricati n&eacute; installati. Se li sblocchi, Tigo si aggiorna e OpenCCA viene rimosso.</li>
         </ul>
         <div class="rel-info" id="relInfo"><span class="rel-loading" data-i18n="rel_loading">Controllo ultima release...</span></div>
       </div>
@@ -779,7 +779,7 @@ it: {
   choice_a_3: '&#10003; Aggiornamenti OpenCCA firmati e controllati',
   choice_a_4: '&#10003; Recovery locale: backup, ripristino, gestione accessi',
   choice_a_5: '&#10003; SSH e Telnet abilitati automaticamente ad ogni avvio',
-  choice_a_6: 'Gli aggiornamenti ufficiali Tigo vengono scaricati ma non installati, finché non li sblocchi tu',
+  choice_a_6: 'Gli aggiornamenti Tigo sono bloccati del tutto: non vengono né scaricati né installati. Se li sblocchi, Tigo si aggiorna e OpenCCA viene rimosso.',
   tag_root: 'Solo root',
   choice_b_title: 'Non installare OpenCCA',
   choice_b_desc: "Mantieni il firmware originale Tigo con l'accesso root appena ottenuto.",
@@ -808,7 +808,7 @@ it: {
   ota_done_allow: 'Fatto: gli aggiornamenti Tigo sono riattivati. Il prossimo firmware Tigo si installerà.',
   ota_fail: 'Operazione non riuscita sul CCA.',
   btn_skip: 'Ho capito, prosegui senza OpenCCA',
-  result_done: '--- FATTO ---\nOpenCCA installato. Il CCA si riavvia: attendi ~2 minuti prima di aprire la dashboard.\n\nDopo il riavvio:\n  Dashboard → http://{ip}:8080\n  Recovery  → http://{ip}:8088',
+  result_done: '--- FATTO ---\nOpenCCA installato. Aggiornamenti Tigo bloccati automaticamente (root e OpenCCA protetti).\nIl CCA si riavvia: attendi ~2 minuti prima di aprire la dashboard.\n\nDopo il riavvio:\n  Dashboard → http://{ip}:8080\n  Recovery  → http://{ip}:8088',
   result_skip: 'Root completato senza OpenCCA.\n\nSSH attivo: ssh root@{ip}\nPassword: {pwd}\n\nATTENZIONE: al prossimo aggiornamento firmware Tigo il root viene perso.\nPotrai rifare la procedura via Bluetooth in qualsiasi momento.',
   log_ready: 'OpenCCA Root Tool v2 pronto',
   log_bt_ok: 'Web Bluetooth supportato',
@@ -945,7 +945,7 @@ en: {
   choice_a_3: '&#10003; Signed and controlled OpenCCA updates',
   choice_a_4: '&#10003; Local recovery: backup, restore, access management',
   choice_a_5: '&#10003; SSH and Telnet enabled automatically on every boot',
-  choice_a_6: 'Official Tigo updates are downloaded but not installed until you unlock them',
+  choice_a_6: 'Tigo updates are fully blocked: nothing is downloaded or installed. If you unblock them, Tigo updates and OpenCCA is removed.',
   tag_root: 'Root only',
   choice_b_title: 'Do not install OpenCCA',
   choice_b_desc: 'Keep the original Tigo firmware with the root access just obtained.',
@@ -974,7 +974,7 @@ en: {
   ota_done_allow: 'Done: Tigo updates are re-enabled. The next Tigo firmware will install.',
   ota_fail: 'The operation failed on the CCA.',
   btn_skip: 'I understand, continue without OpenCCA',
-  result_done: '--- DONE ---\nOpenCCA installed. The CCA is rebooting: wait ~2 minutes before opening the dashboard.\n\nAfter reboot:\n  Dashboard → http://{ip}:8080\n  Recovery  → http://{ip}:8088',
+  result_done: '--- DONE ---\nOpenCCA installed. Tigo updates blocked automatically (root and OpenCCA protected).\nThe CCA is rebooting: wait ~2 minutes before opening the dashboard.\n\nAfter reboot:\n  Dashboard → http://{ip}:8080\n  Recovery  → http://{ip}:8088',
   result_skip: 'Root completed without OpenCCA.\n\nSSH active: ssh root@{ip}\nPassword: {pwd}\n\nWARNING: the next Tigo firmware update will remove root.\nYou can redo the procedure via Bluetooth at any time.',
   log_ready: 'OpenCCA Root Tool v2 ready',
   log_bt_ok: 'Web Bluetooth supported',
@@ -1032,7 +1032,7 @@ en: {
 };
 
 /* Page revision: bump on every change to this page (YYYY.MM.DD.N). */
-var PAGE_REV = '2026.12.19.2';
+var PAGE_REV = '2026.12.19.3';
 
 var curLang = 'it';
 
@@ -1510,11 +1510,15 @@ document.getElementById('btnAccess').addEventListener('click', function() {
      a false failure. */
   var cmd = 'pidof dropbear >/dev/null 2>&1 || dropbear -R 2>/dev/null; sleep 1; ' +
     "P=$(netstat -ltn 2>/dev/null | grep -cE '[:.]22[[:space:]]'); " +
-    'if pidof dropbear >/dev/null 2>&1; then echo "ACCESS_OK listen22=$P"; else echo ACCESS_FAIL; fi';
+    "DIP=$(ifconfig 2>/dev/null | sed -n 's/.*inet addr:\\([0-9.]*\\).*/\\1/p' | grep -v '^127\\.' | head -1); " +
+    "[ -n \"$DIP\" ] || DIP=$(ip -4 -o addr 2>/dev/null | sed -n 's#.*inet \\([0-9.]*\\)/.*#\\1#p' | grep -v '^127\\.' | head -1); " +
+    'if pidof dropbear >/dev/null 2>&1; then echo "ACCESS_OK listen22=$P ip=$DIP"; else echo ACCESS_FAIL; fi';
   disableActions(); log(t('log_ssh_start'), 'info');
   sendRawBle('cmd=X;' + cmd + ' #').then(function(result) {
     showResult('resultAccess', result);
     var ok = result.indexOf('ACCESS_OK') >= 0;
+    var ipm = result.match(/ip=([0-9]{1,3}(?:\.[0-9]{1,3}){3})/);
+    if (ipm && ipm[1]) deviceIp = ipm[1];
     log(ok ? t('log_ssh_ok') : t('log_ssh_fail') + ' ' + result.slice(0, 80), ok ? 'info' : 'warn');
     showSshGate(ok);
     enableActions();
