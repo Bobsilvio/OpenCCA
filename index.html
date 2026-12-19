@@ -228,6 +228,21 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
   font:11px/1.6 'SF Mono',Monaco,'Cascadia Code','Fira Code',monospace;color:var(--text);
   max-height:180px;overflow-y:auto;white-space:pre-wrap;word-break:break-all;margin-top:10px;display:none}
 .result-box.show{display:block;animation:fadeUp .3s ease}
+.di{font-family:inherit;font-size:13px}
+.di-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:6px 0;border-bottom:1px solid var(--border)}
+.di-row:last-of-type{border-bottom:none}
+.di-k{color:var(--dim);font-weight:500}
+.di-v{color:var(--text);text-align:right;word-break:break-word}
+.di-sec{margin:12px 0 2px;font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--dim)}
+.di-svc{display:flex;align-items:center;gap:8px;color:var(--text)}
+.di-dot{width:9px;height:9px;border-radius:50%;flex:none}
+.di-dot.on{background:#3fb950;box-shadow:0 0 6px rgba(63,185,80,.6)}
+.di-dot.off{background:#6e7681}
+.di-num{font-family:'SF Mono',Monaco,monospace;font-size:11px;color:var(--dim);background:rgba(0,0,0,.3);border-radius:5px;padding:1px 6px;margin-left:4px}
+.di-toggle{margin-top:12px;background:none;border:1px solid var(--border);color:var(--dim);border-radius:7px;padding:5px 10px;font:12px inherit;cursor:pointer}
+.di-toggle:hover{border-color:var(--border-hi);color:var(--text)}
+.di-json{display:none;margin:8px 0 0;padding:10px;background:rgba(0,0,0,.4);border-radius:8px;
+  font:11px/1.6 'SF Mono',Monaco,monospace;white-space:pre-wrap;word-break:break-all;max-height:200px;overflow-y:auto}
 
 /* ─── Choice section ─── */
 .choice-section{margin:16px 0}
@@ -682,6 +697,13 @@ it: {
   step1_title: '1. Informazioni dispositivo',
   step1_note: 'Legge le informazioni dal CCA e prepara la connessione per i comandi successivi.',
   btn_info: 'Leggi info',
+  di_fw: 'Firmware',
+  di_sysid: 'ID sistema',
+  di_now: 'Ora del CCA',
+  di_cfg: 'Ultima configurazione',
+  di_never: 'mai scaricata',
+  di_services: 'Stato servizi',
+  di_raw: 'Mostra dati grezzi (JSON)',
   step2_title: '2. Abilita accesso remoto',
   step2_note: 'Avvia SSH sul CCA. Da questo momento puoi accedere come root via terminale.',
   btn_ssh: 'Abilita SSH',
@@ -819,6 +841,13 @@ en: {
   step1_title: '1. Device information',
   step1_note: 'Reads device info from the CCA and prepares the connection for subsequent commands.',
   btn_info: 'Read info',
+  di_fw: 'Firmware',
+  di_sysid: 'System ID',
+  di_now: 'CCA clock',
+  di_cfg: 'Last configuration',
+  di_never: 'never downloaded',
+  di_services: 'Service status',
+  di_raw: 'Show raw data (JSON)',
   step2_title: '2. Enable remote access',
   step2_note: 'Starts SSH on the CCA. From this point you can access it as root via terminal.',
   btn_ssh: 'Enable SSH',
@@ -1264,6 +1293,40 @@ function stealSessionKey() {
 
 function formatJson(s) { try { return JSON.stringify(JSON.parse(s), null, 2); } catch(e) { return s; } }
 
+/* Human-readable DEVICE_INFO: a labelled summary + a collapsible raw JSON. */
+function fmtTs(v) {
+  if (v === null || v === undefined || v === '' || v === 0) return null;
+  var n = Number(v); if (!isFinite(n)) return null;
+  try { return new Date(n * 1000).toLocaleString(); } catch(e) { return String(v); }
+}
+function esc(s) { return String(s).replace(/[&<>]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; }); }
+function renderDeviceInfo(id, raw) {
+  var el = document.getElementById(id); if (!el) return;
+  var info; try { info = JSON.parse(raw); } catch(e) { showResult(id, raw); return; }
+  var h = '<div class="di">';
+  var top = [
+    ['di_fw',   info.software],
+    ['di_sysid',info.sysid],
+    ['di_now',  fmtTs(info.uts)],
+    ['di_cfg',  fmtTs(info.sysconfig_ts) || (('sysconfig_ts' in info) ? t('di_never') : null)]
+  ];
+  top.forEach(function(r){ if (r[1] !== null && r[1] !== undefined && r[1] !== '')
+    h += '<div class="di-row"><span class="di-k">'+t(r[0])+'</span><span class="di-v">'+esc(r[1])+'</span></div>'; });
+  if (Array.isArray(info.status) && info.status.length) {
+    h += '<div class="di-sec">'+t('di_services')+'</div>';
+    info.status.forEach(function(s){
+      var up = Number(s.status) > 0;
+      var extra = s.detail || s.info || s.text || '';
+      h += '<div class="di-row"><span class="di-svc"><span class="di-dot '+(up?'on':'off')+'"></span>'+esc(s.name||('#'+s.id))+'</span>'+
+           '<span class="di-v">'+(extra?esc(extra)+' ':'')+'<span class="di-num">'+esc(s.status)+'</span></span></div>';
+    });
+  }
+  h += '<button type="button" class="di-toggle" onclick="var r=this.nextElementSibling;r.style.display=r.style.display===\'block\'?\'none\':\'block\'">'+t('di_raw')+'</button>';
+  h += '<pre class="di-json">'+esc(formatJson(raw))+'</pre>';
+  h += '</div>';
+  el.innerHTML = h; el.classList.add('show');
+}
+
 function showResult(id, text) {
   var el = document.getElementById(id);
   el.textContent = text; el.classList.add('show');
@@ -1281,7 +1344,7 @@ document.getElementById('btnDeviceInfo').addEventListener('click', function() {
   if (!connected) return;
   disableActions(); log(t('log_reading'), 'info');
   sendBleCommand('cmd=DEVICE_INFO').then(function(result) {
-    showResult('resultDeviceInfo', formatJson(result)); log(t('log_info_ok'));
+    renderDeviceInfo('resultDeviceInfo', result); log(t('log_info_ok'));
     try { var info = JSON.parse(result); deviceIp = info.ip || info.ipaddr || info.lan_ip || ''; } catch(e) {}
     return stealSessionKey().then(function(stolen) {
       if (stolen) return stolen;
@@ -1373,8 +1436,12 @@ function loadOtaStatus() {
 
 function renderOta() {
   var badge = document.getElementById('otaState'), btn = document.getElementById('btnOta'), res = document.getElementById('resultOta');
+  var card = document.getElementById('cardOta');
   if (!badge || !btn) return;
   res.classList.remove('show'); res.textContent = '';
+  /* Stock firmware has no block to manage: the OTA block ships with OpenCCA and
+     is managed from the dashboard after install, so hide the card entirely here. */
+  if (card) card.classList.toggle('hidden', otaMode === 'absent');
   function setBadge(cls, key) { badge.innerHTML = '<span class="ota-badge ' + cls + '">' + t(key) + '</span>'; }
   if (otaMode === null) { setBadge('checking', 'ota_checking'); btn.classList.add('hidden'); return; }
   if (otaMode === 'block') {
