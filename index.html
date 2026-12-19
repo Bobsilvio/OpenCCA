@@ -1089,8 +1089,11 @@ function fetchRelease() {
   var scan = document.getElementById('btnScan');
   var all = document.getElementById('btnScanAll');
   if (chk && scan) chk.addEventListener('change', function() {
-    scan.disabled = !chk.checked;
-    if (all) all.disabled = !chk.checked;
+    /* Only enable scanning when the disclaimer is accepted AND Web Bluetooth is
+       actually available (secure context). Otherwise scanning can't work. */
+    var canBt = !!navigator.bluetooth;
+    scan.disabled = !chk.checked || !canBt;
+    if (all) all.disabled = !chk.checked || !canBt;
   });
 })();
 
