@@ -243,6 +243,12 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
 .di-toggle:hover{border-color:var(--border-hi);color:var(--text)}
 .di-json{display:none;margin:8px 0 0;padding:10px;background:rgba(0,0,0,.4);border-radius:8px;
   font:11px/1.6 'SF Mono',Monaco,monospace;white-space:pre-wrap;word-break:break-all;max-height:200px;overflow-y:auto}
+.fw-gate{display:none;margin-top:12px;padding:12px;border-radius:10px;border:1px solid var(--border)}
+.fw-gate.show{display:block;animation:fadeUp .3s ease}
+.fw-gate.ok{background:rgba(63,185,80,.08);border-color:rgba(63,185,80,.35)}
+.fw-gate.warn{background:rgba(255,171,0,.08);border-color:rgba(255,171,0,.4)}
+.fw-gate .fw-msg{font-size:13px;line-height:1.5;color:var(--text);margin-bottom:10px}
+.fw-gate .btn{width:100%}
 
 /* ─── Choice section ─── */
 .choice-section{margin:16px 0}
@@ -397,8 +403,8 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
     </div>
     <div class="hero-text">
       <h1>Root &amp; Installer</h1>
-      <p class="sub" data-i18n="hero_sub">Sblocca il tuo Tigo CCA2 via Bluetooth e scegli se installare il firmware OpenCCA</p>
-      <span class="fw-badge"><span class="fw-dot"></span><span data-i18n="hero_badge">CCA2 firmware fino a 4.0.8</span></span>
+      <p class="sub" data-i18n="hero_sub">Sblocca il tuo Tigo CCA2 via Bluetooth e aggiungi le funzioni OpenCCA</p>
+      <span class="fw-badge"><span class="fw-dot"></span><span data-i18n="hero_badge">Testato su firmware CCA2 4.0.8</span></span>
     </div>
   </div>
 
@@ -451,15 +457,21 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
   <div class="info-card">
     <h3>
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="4.2" fill="currentColor" stroke="none"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4"/></svg>
-      <span data-i18n="opencca_title">Cos'è OpenCCA</span>
+      <span data-i18n="opencca_title">Cosa fa OpenCCA</span>
     </h3>
     <p style="font-size:.85em;color:var(--dim);line-height:1.6" data-i18n="opencca_desc">
-      <strong style="color:var(--text)">OpenCCA</strong> è un firmware personalizzato per Tigo CCA2 che aggiunge:
-      dashboard web con monitoraggio pannelli e trend, blocco degli aggiornamenti OTA Tigo
-      (il root non si perde), SSH abilitato automaticamente ad ogni avvio, aggiornamenti firmati
-      e controllati, e strumenti di recovery locale.
-      Dopo il root puoi scegliere se installarlo o mantenere solo l'accesso remoto.
+      <strong style="color:var(--text)">OpenCCA</strong> non sostituisce il firmware Tigo: aggiunge funzioni al tuo CCA.
+      Dashboard web con i dati dei pannelli, blocco degli aggiornamenti Tigo (il root non si perde),
+      SSH ad ogni avvio e strumenti di recovery locale.
     </p>
+    <details class="compat-list">
+      <summary data-i18n="opencca_more">Tutti i dettagli</summary>
+      <p class="compat-intro" data-i18n="opencca_desc2">
+        Gli aggiornamenti OpenCCA sono firmati e verificati sul device prima di installarli.
+        Dopo il root scegli se aggiungere OpenCCA o mantenere solo l'accesso remoto. In ogni momento
+        puoi tornare al firmware originale Tigo.
+      </p>
+    </details>
   </div>
 
   <div class="info-card disc-card">
@@ -524,6 +536,7 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
     <p class="card-note" data-i18n="step1_note">Legge le informazioni dal CCA e prepara la connessione per i comandi successivi.</p>
     <div class="btn-row"><button class="btn btn-a" id="btnDeviceInfo" data-i18n="btn_info">Leggi info</button></div>
     <div class="result-box" id="resultDeviceInfo"></div>
+    <div class="fw-gate" id="fwGate"></div>
   </div>
 
   <!-- 2. SSH -->
@@ -582,7 +595,7 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
         <div class="choice-radio"></div>
         <span class="tag" data-i18n="tag_recommended">Consigliato</span>
         <h3 data-i18n="choice_a_title">Installa OpenCCA</h3>
-        <p data-i18n="choice_a_desc">Firmware personalizzato che protegge il root e aggiunge strumenti di gestione.</p>
+        <p data-i18n="choice_a_desc">Aggiunge funzioni al tuo CCA e protegge il root, senza sostituire il firmware Tigo.</p>
         <ul>
           <li class="pro" data-i18n="choice_a_1">&#10003; Blocco aggiornamenti OTA Tigo &mdash; il root non si perde</li>
           <li class="pro" data-i18n="choice_a_2">&#10003; Dashboard web con monitoraggio pannelli, trend e diagnostica</li>
@@ -658,8 +671,8 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
 /* ─── i18n ─── */
 var T = {
 it: {
-  hero_sub: 'Sblocca il tuo Tigo CCA2 via Bluetooth e scegli se installare il firmware OpenCCA',
-  hero_badge: 'CCA2 firmware fino a 4.0.8',
+  hero_sub: 'Sblocca il tuo Tigo CCA2 via Bluetooth e aggiungi le funzioni OpenCCA',
+  hero_badge: 'Testato su firmware CCA2 4.0.8',
   compat_title: 'Compatibilità',
   compat_desc: 'Richiede <strong style="color:var(--text)">Web Bluetooth</strong> — supportato solo da Chrome/Edge su PC e Android.',
   th_browser: 'Browser',
@@ -667,8 +680,10 @@ it: {
   th_support: 'Supporto',
   plat_all: 'Tutte',
   compat_ios: '<strong>iOS (iPhone/iPad)</strong> — nessun browser supporta Web Bluetooth. Usa un PC o Android.',
-  opencca_title: "Cos'è OpenCCA",
-  opencca_desc: '<strong style="color:var(--text)">OpenCCA</strong> è un firmware personalizzato per Tigo CCA2 che aggiunge: dashboard web con monitoraggio pannelli e trend, blocco degli aggiornamenti OTA Tigo (il root non si perde), SSH abilitato automaticamente ad ogni avvio, aggiornamenti firmati e controllati, e strumenti di recovery locale. Dopo il root puoi scegliere se installarlo o mantenere solo l’accesso remoto.',
+  opencca_title: 'Cosa fa OpenCCA',
+  opencca_desc: '<strong style="color:var(--text)">OpenCCA</strong> non sostituisce il firmware Tigo: aggiunge funzioni al tuo CCA. Dashboard web con i dati dei pannelli, blocco degli aggiornamenti Tigo (il root non si perde), SSH ad ogni avvio e strumenti di recovery locale.',
+  opencca_more: 'Tutti i dettagli',
+  opencca_desc2: 'Gli aggiornamenti OpenCCA sono firmati e verificati sul device prima di installarli. Dopo il root scegli se aggiungere OpenCCA o mantenere solo l’accesso remoto. In ogni momento puoi tornare al firmware originale Tigo.',
   compat_list: 'Browser compatibili',
   cr_checking: 'Verifica del browser…',
   cr_ok_t: 'Il tuo browser è compatibile',
@@ -704,6 +719,10 @@ it: {
   di_never: 'mai scaricata',
   di_services: 'Stato servizi',
   di_raw: 'Mostra dati grezzi (JSON)',
+  fw_ok: 'Firmware {fw}: compatibile e testato.',
+  fw_warn: 'Firmware {fw}: non testato. Consigliato aggiornare a 4.0.8 dal portale Tigo prima di procedere. Puoi comunque andare avanti a tuo rischio.',
+  fw_continue: 'Continua',
+  fw_bypass: 'Procedi comunque (a rischio)',
   step2_title: '2. Abilita accesso remoto',
   step2_note: 'Avvia SSH sul CCA. Da questo momento puoi accedere come root via terminale.',
   btn_ssh: 'Abilita SSH',
@@ -712,10 +731,10 @@ it: {
   lbl_pwd: 'Nuova password',
   btn_pwd: 'Imposta password',
   step4_title: '4. Scegli cosa installare',
-  step4_note: 'Il root è attivo. Ora decidi se installare il firmware OpenCCA o fermarti qui.',
+  step4_note: 'Il root è attivo. Ora decidi se aggiungere OpenCCA o fermarti qui.',
   tag_recommended: 'Consigliato',
   choice_a_title: 'Installa OpenCCA',
-  choice_a_desc: 'Firmware personalizzato che protegge il root e aggiunge strumenti di gestione.',
+  choice_a_desc: 'Aggiunge funzioni al tuo CCA e protegge il root, senza sostituire il firmware Tigo.',
   choice_a_1: '&#10003; Blocco aggiornamenti OTA Tigo &mdash; il root non si perde',
   choice_a_2: '&#10003; Dashboard web con monitoraggio pannelli, trend e diagnostica',
   choice_a_3: '&#10003; Aggiornamenti OpenCCA firmati e controllati',
@@ -771,6 +790,7 @@ it: {
   log_disconnected: 'BLE disconnesso',
   log_reading: 'Lettura info...',
   log_info_ok: 'Info OK',
+  log_fw_bypass: 'Bypass firmware: procedo su versione non testata (a rischio).',
   log_session_ok: 'Sessione OK',
   log_session_na: 'Sessione non disponibile',
   log_session_get: 'Recupero sessione...',
@@ -802,8 +822,8 @@ it: {
   opts_note: 'Se imposti una password personale (root o web), viene salvata anche nel backup del CCA: così resta valida anche se il firmware Tigo viene ripristinato.'
 },
 en: {
-  hero_sub: 'Unlock your Tigo CCA2 via Bluetooth and choose whether to install OpenCCA firmware',
-  hero_badge: 'CCA2 firmware up to 4.0.8',
+  hero_sub: 'Unlock your Tigo CCA2 via Bluetooth and add the OpenCCA features',
+  hero_badge: 'Tested on CCA2 firmware 4.0.8',
   compat_title: 'Compatibility',
   compat_desc: 'Requires <strong style="color:var(--text)">Web Bluetooth</strong> — supported only on Chrome/Edge for PC and Android.',
   th_browser: 'Browser',
@@ -811,8 +831,10 @@ en: {
   th_support: 'Support',
   plat_all: 'All',
   compat_ios: '<strong>iOS (iPhone/iPad)</strong> — no browser supports Web Bluetooth. Use a PC or Android.',
-  opencca_title: 'What is OpenCCA',
-  opencca_desc: '<strong style="color:var(--text)">OpenCCA</strong> is a custom firmware for Tigo CCA2 that adds: a web dashboard with panel monitoring and trends, Tigo OTA update blocking (root is preserved), SSH enabled automatically on every boot, signed and controlled updates, and local recovery tools. After rooting you can choose whether to install it or keep remote access only.',
+  opencca_title: 'What OpenCCA does',
+  opencca_desc: '<strong style="color:var(--text)">OpenCCA</strong> does not replace the Tigo firmware: it adds features to your CCA. A web dashboard with your panel data, Tigo update blocking (root is preserved), SSH on every boot, and local recovery tools.',
+  opencca_more: 'All the details',
+  opencca_desc2: 'OpenCCA updates are signed and verified on the device before anything is installed. After rooting you choose whether to add OpenCCA or keep remote access only. You can go back to the original Tigo firmware at any time.',
   compat_list: 'Compatible browsers',
   cr_checking: 'Checking your browser…',
   cr_ok_t: 'Your browser is compatible',
@@ -848,6 +870,10 @@ en: {
   di_never: 'never downloaded',
   di_services: 'Service status',
   di_raw: 'Show raw data (JSON)',
+  fw_ok: 'Firmware {fw}: compatible and tested.',
+  fw_warn: 'Firmware {fw}: untested. Updating to 4.0.8 from the Tigo portal first is recommended. You can still proceed at your own risk.',
+  fw_continue: 'Continue',
+  fw_bypass: 'Proceed anyway (at your own risk)',
   step2_title: '2. Enable remote access',
   step2_note: 'Starts SSH on the CCA. From this point you can access it as root via terminal.',
   btn_ssh: 'Enable SSH',
@@ -856,10 +882,10 @@ en: {
   lbl_pwd: 'New password',
   btn_pwd: 'Set password',
   step4_title: '4. Choose what to install',
-  step4_note: 'Root is active. Now decide whether to install OpenCCA firmware or stop here.',
+  step4_note: 'Root is active. Now decide whether to add OpenCCA or stop here.',
   tag_recommended: 'Recommended',
   choice_a_title: 'Install OpenCCA',
-  choice_a_desc: 'Custom firmware that protects root and adds management tools.',
+  choice_a_desc: 'Adds features to your CCA and protects root, without replacing the Tigo firmware.',
   choice_a_1: '&#10003; Tigo OTA update blocking &mdash; root is preserved',
   choice_a_2: '&#10003; Web dashboard with panel monitoring, trends and diagnostics',
   choice_a_3: '&#10003; Signed and controlled OpenCCA updates',
@@ -915,6 +941,7 @@ en: {
   log_disconnected: 'BLE disconnected',
   log_reading: 'Reading info...',
   log_info_ok: 'Info OK',
+  log_fw_bypass: 'Firmware bypass: proceeding on an untested version (at your own risk).',
   log_session_ok: 'Session OK',
   log_session_na: 'Session not available',
   log_session_get: 'Retrieving session...',
@@ -1029,6 +1056,8 @@ var connected = false, requestNum = 1, sessionKey = '';
 var respBuffer = '', respReady = false, respResolve = null, respTimeout = null;
 var logLines = 0;
 var currentChoice = '', deviceIp = '';
+var allowUntested = false;  /* set when the user bypasses the firmware check */
+var TESTED_FW = /^v?4\.0\.8-ct(-[0-9]+)?$/;  /* the only tested base */
 var currentStep = 1;
 
 var preConnect  = document.getElementById('preConnect');
@@ -1091,23 +1120,24 @@ function selectChoice(c) {
   }
 }
 
-/* Wizard: one card at a time. Reveal step n's card and bring it into view. */
+/* Wizard: one card at a time. Show step n's card, hide the others. */
 var STEP_CARDS = { 1: 'cardInfo', 2: 'cardAccess', 3: 'cardPwd', 4: 'cardChoice' };
 function advanceTo(n) {
   updateSteps(n);
+  Object.keys(STEP_CARDS).forEach(function(k) {
+    var c = document.getElementById(STEP_CARDS[k]);
+    if (c) c.classList.toggle('hidden', String(k) !== String(n));
+  });
   var card = document.getElementById(STEP_CARDS[n]);
-  if (card) {
-    card.classList.remove('hidden');
-    try { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch(e) { card.scrollIntoView(); }
-  }
+  if (card) { try { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch(e) { card.scrollIntoView(); } }
 }
 
 function resetWizard() {
   currentChoice = '';
+  allowUntested = false;
   otaMode = null; otaConfirm = false;
   renderOta();
-  ['cardAccess','cardPwd','cardChoice'].forEach(function(id){ document.getElementById(id).classList.add('hidden'); });
-  document.getElementById('cardInfo').classList.remove('hidden');
+  var fg = document.getElementById('fwGate'); if (fg) { fg.innerHTML = ''; fg.classList.remove('show'); }
   ['resultDeviceInfo','resultAccess','resultPwd','resultAction'].forEach(function(id){
     var el = document.getElementById(id); if (el) { el.textContent = ''; el.classList.remove('show'); }
   });
@@ -1116,7 +1146,7 @@ function resetWizard() {
   document.getElementById('warnSkip').classList.add('hidden');
   enableActions();
   selectChoice('');
-  updateSteps(1);
+  advanceTo(1);
 }
 
 function showConnectedView(name) {
@@ -1345,17 +1375,40 @@ document.getElementById('btnDeviceInfo').addEventListener('click', function() {
   disableActions(); log(t('log_reading'), 'info');
   sendBleCommand('cmd=DEVICE_INFO').then(function(result) {
     renderDeviceInfo('resultDeviceInfo', result); log(t('log_info_ok'));
-    try { var info = JSON.parse(result); deviceIp = info.ip || info.ipaddr || info.lan_ip || ''; } catch(e) {}
+    var fw = '';
+    try { var info = JSON.parse(result); deviceIp = info.ip || info.ipaddr || info.lan_ip || ''; fw = info.software || ''; } catch(e) {}
     return stealSessionKey().then(function(stolen) {
       if (stolen) return stolen;
       try { var json = JSON.parse(result); if (json.uts) return computeSessionKey(json.uts); } catch(e) {}
       log(t('log_session_na'), 'warn'); return null;
-    });
-  }).then(function() {
-    advanceTo(2);
+    }).then(function(){ return fw; });
+  }).then(function(fw) {
+    showFwGate(fw);          /* firmware check decides when to continue to SSH */
     enableActions();
   }).catch(function(err) { log('Error: ' + err.message, 'err'); enableActions(); });
 });
+
+/* Firmware gate: 4.0.8-ct is the only tested base. Other builds can proceed
+   only through an explicit, at-your-own-risk bypass. */
+function showFwGate(fw) {
+  var g = document.getElementById('fwGate'); if (!g) { advanceTo(2); return; }
+  var ok = TESTED_FW.test(fw || '');
+  allowUntested = false;
+  if (ok) {
+    g.className = 'fw-gate ok show';
+    g.innerHTML = '<div class="fw-msg">' + t('fw_ok').replace('{fw}', esc(fw)) + '</div>' +
+      '<button type="button" class="btn btn-g" onclick="continueFromFw(false)">' + t('fw_continue') + '</button>';
+  } else {
+    g.className = 'fw-gate warn show';
+    g.innerHTML = '<div class="fw-msg">' + t('fw_warn').replace('{fw}', esc(fw || '?')) + '</div>' +
+      '<button type="button" class="btn btn-r" onclick="continueFromFw(true)">' + t('fw_bypass') + '</button>';
+  }
+}
+function continueFromFw(bypass) {
+  allowUntested = !!bypass;
+  if (bypass) log(t('log_fw_bypass'), 'warn');
+  advanceTo(2);
+}
 
 document.getElementById('btnAccess').addEventListener('click', function() {
   if (!connected) return;
@@ -1394,7 +1447,8 @@ function doAction() {
     var rootpw = document.getElementById('inputPwd').value || '';
     var env = 'OPT_SSH=' + opt('optSsh') + ' OPT_WEBPWD=' + opt('optWebPwd') +
               ' OPT_TELNET=' + opt('optTelnet') + ' ROOTPW=' + shQuote(rootpw) +
-              ' OCCA_PASS=' + shQuote(OVERLAY_TOKEN) + ' ';
+              ' OCCA_PASS=' + shQuote(OVERLAY_TOKEN) +
+              (allowUntested ? ' ALLOW_UNTESTED=1' : '') + ' ';
     var cmd = 'wget -O /tmp/mod.sh https://raw.githubusercontent.com/Bobsilvio/OpenCCA/main/mod.sh && ' + env + 'sh /tmp/mod.sh';
     disableActions();
     log(t('log_install_start'), 'info');

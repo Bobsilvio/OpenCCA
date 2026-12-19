@@ -43,6 +43,7 @@ OPT_TELNET=${OPT_TELNET:-0}   # start telnetd on port 2323 on every boot
 ROOTPW=${ROOTPW:-}            # custom root password ('' = image default $olar)
 WEBPW=${WEBPW:-}             # custom web password ('' = default $olar)
 OCCA_PASS=${OCCA_PASS:-}      # token from the installer page
+ALLOW_UNTESTED=${ALLOW_UNTESTED:-0}  # 1 = bypass the 4.0.8-ct firmware check (at your own risk)
 
 # ----------------------------------------------------------------------------
 log()   { echo "[$(date '+%H:%M:%S')] $*" >> "$LOG"; }
@@ -55,7 +56,7 @@ if [ "${OPENCCA_DETACHED:-0}" != 1 ]; then
     mkdir -p "$WORK" || exit 1
     : > "$LOG"
     OPENCCA_DETACHED=1 export OPENCCA_DETACHED
-    OPT_SSH=$OPT_SSH OPT_WEBPWD=$OPT_WEBPWD OPT_TELNET=$OPT_TELNET ROOTPW="$ROOTPW" WEBPW="$WEBPW" OCCA_PASS="$OCCA_PASS" \
+    OPT_SSH=$OPT_SSH OPT_WEBPWD=$OPT_WEBPWD OPT_TELNET=$OPT_TELNET ROOTPW="$ROOTPW" WEBPW="$WEBPW" OCCA_PASS="$OCCA_PASS" ALLOW_UNTESTED="$ALLOW_UNTESTED" \
         nohup sh "$0" </dev/null >>"$LOG" 2>&1 &
     echo "OpenCCA install started. Follow /tmp/opencca-install/log"
     exit 0
@@ -101,7 +102,13 @@ log "current build: ${CURRENT:-unknown}"
 # supported prefix list that travels in the package, so this is an early guard.
 case "$CURRENT" in
     4.0.8-ct|4.0.8-ct-[0-9]*) ;;
-    *) die "This installer only supports a CCA already running 4.0.8-ct (found $CURRENT). Update it to Tigo 4.0.8 first." ;;
+    *)
+        if [ "$ALLOW_UNTESTED" = 1 ]; then
+            log "WARNING: untested firmware $CURRENT, continuing because ALLOW_UNTESTED=1"
+        else
+            die "This installer only supports a CCA already running 4.0.8-ct (found $CURRENT). Update it to Tigo 4.0.8 first."
+        fi
+        ;;
 esac
 wget -q -T 30 -O "$WORK/releases.json" "$API_URL" 2>/dev/null \
     || die 'Cannot reach GitHub; check the CCA internet connection.'
@@ -194,7 +201,7 @@ tar xzf "$WORK/payload.tgz" -C "$PKGDIR" 2>/dev/null || die 'Cannot unpack the p
 
 state installing "Installing OpenCCA $M_BUILD... do not power off."
 log "running opencca_overlay_apply.sh"
-sh "$PKGDIR/opencca_overlay_apply.sh" "$PKGDIR" >> "$LOG" 2>&1
+ALLOW_UNTESTED="$ALLOW_UNTESTED" sh "$PKGDIR/opencca_overlay_apply.sh" "$PKGDIR" >> "$LOG" 2>&1
 rc=$?
 log "overlay apply exit=$rc"
 [ "$rc" = 0 ] && grep -q '^OVERLAY_OK$' "$LOG" \
