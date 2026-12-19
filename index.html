@@ -1497,11 +1497,14 @@ function retrySsh() {
 
 document.getElementById('btnAccess').addEventListener('click', function() {
   if (!connected) return;
-  /* Start dropbear if needed, then verify BOTH the process is alive AND it is
-     listening on tcp/22, so ACCESS_OK means SSH is really reachable. */
+  /* Start dropbear if needed, then confirm it is actually running. dropbear with
+     no port arg listens on tcp/22, so a live pid means SSH is reachable; pidof is
+     reliable on BusyBox, unlike netstat. We also report the :22 listen count for
+     the log, but the OK decision rests on the pid so a missing netstat can't give
+     a false failure. */
   var cmd = 'pidof dropbear >/dev/null 2>&1 || dropbear -R 2>/dev/null; sleep 1; ' +
-    "if pidof dropbear >/dev/null 2>&1 && netstat -ltn 2>/dev/null | grep -qE '[:.]22[[:space:]]'; " +
-    'then echo ACCESS_OK; else echo ACCESS_FAIL; fi';
+    "P=$(netstat -ltn 2>/dev/null | grep -cE '[:.]22[[:space:]]'); " +
+    'if pidof dropbear >/dev/null 2>&1; then echo "ACCESS_OK listen22=$P"; else echo ACCESS_FAIL; fi';
   disableActions(); log(t('log_ssh_start'), 'info');
   sendRawBle('cmd=X;' + cmd + ' #').then(function(result) {
     showResult('resultAccess', result);
