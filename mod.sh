@@ -240,9 +240,21 @@ elif [ "$OPT_WEBPWD" = 1 ]; then
     log "forcing web password to default"; set_web_pw '$olar' || log "web password not changed"
 fi
 
-# SSH on every boot: the image ships START_SSH=y; only warn if it is missing.
+# SSH on every boot: enable it through the recovery tool, which writes
+# START_SSH=y to system.conf and starts dropbear. The overlay never ships
+# system.conf, so it must be set here (stock default is START_SSH=n).
 if [ "$OPT_SSH" = 1 ]; then
-    grep -q '^START_SSH=y' /mnt/ffs/etc/system.conf 2>/dev/null || log "WARNING: START_SSH=y not found in the image"
+    log "enabling SSH on every boot"
+    if [ -x "$APPLY" ]; then
+        "$APPLY" ssh >> "$LOG" 2>&1 || log "could not enable SSH at boot"
+    else
+        SC=/mnt/ffs/etc/system.conf
+        if awk '!/^[[:space:]]*(export[[:space:]]+)?START_SSH=/' "$SC" > /tmp/sc.$$ 2>/dev/null; then
+            printf '\nSTART_SSH=y\n' >> /tmp/sc.$$ && mv /tmp/sc.$$ "$SC" && log "START_SSH=y set" || log "could not set START_SSH=y"
+        else
+            log "WARNING: cannot edit system.conf to enable SSH at boot"
+        fi
+    fi
 fi
 
 # Telnet on every boot (opt-in): add to the persistent inittab in /mnt/ffs.
