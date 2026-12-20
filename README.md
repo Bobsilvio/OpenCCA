@@ -3,7 +3,7 @@
 </div>
 
 <div align="center">
-  <img src="docs/based-on.svg" alt="Original Tigo firmware 4.0.0–4.0.8 — nothing removed, features added" width="560">
+  <img src="docs/based-on.svg?v=2" alt="Original Tigo firmware 4.0.0–4.0.8 — nothing removed, features added" width="560">
 </div>
 
 <p align="center">
