@@ -411,7 +411,7 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
     <div class="hero-text">
       <h1>Root &amp; Installer</h1>
       <p class="sub" data-i18n="hero_sub">Sblocca il tuo Tigo CCA2 via Bluetooth e aggiungi le funzioni OpenCCA</p>
-      <span class="fw-badge"><span class="fw-dot"></span><span data-i18n="hero_badge">Testato su firmware CCA2 4.0.8</span></span>
+      <span class="fw-badge"><span class="fw-dot"></span><span data-i18n="hero_badge">Testato su firmware CCA2 4.0.0–4.0.8</span></span>
     </div>
   </div>
 
@@ -702,7 +702,7 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
 var T = {
 it: {
   hero_sub: 'Sblocca il tuo Tigo CCA2 via Bluetooth e aggiungi le funzioni OpenCCA',
-  hero_badge: 'Testato su firmware CCA2 4.0.8',
+  hero_badge: 'Testato su firmware CCA2 4.0.0–4.0.8',
   compat_title: 'Compatibilità',
   compat_desc: 'Richiede <strong style="color:var(--text)">Web Bluetooth</strong> — supportato solo da Chrome/Edge su PC e Android.',
   th_browser: 'Browser',
@@ -755,7 +755,7 @@ it: {
   di_services: 'Stato servizi',
   di_raw: 'Mostra dati grezzi (JSON)',
   fw_ok: 'Firmware {fw}: compatibile e testato.',
-  fw_warn: 'Firmware {fw}: non testato. Consigliato aggiornare a 4.0.8 dal portale Tigo prima di procedere. Puoi comunque andare avanti a tuo rischio.',
+  fw_warn: 'Firmware {fw}: non testato (supportati 4.0.0–4.0.8). Puoi comunque andare avanti a tuo rischio.',
   fw_continue: 'Continua',
   fw_bypass: 'Procedi comunque (a rischio)',
   step2_title: '2. Abilita accesso remoto',
@@ -870,7 +870,7 @@ it: {
 },
 en: {
   hero_sub: 'Unlock your Tigo CCA2 via Bluetooth and add the OpenCCA features',
-  hero_badge: 'Tested on CCA2 firmware 4.0.8',
+  hero_badge: 'Tested on CCA2 firmware 4.0.0–4.0.8',
   compat_title: 'Compatibility',
   compat_desc: 'Requires <strong style="color:var(--text)">Web Bluetooth</strong> — supported only on Chrome/Edge for PC and Android.',
   th_browser: 'Browser',
@@ -923,7 +923,7 @@ en: {
   di_services: 'Service status',
   di_raw: 'Show raw data (JSON)',
   fw_ok: 'Firmware {fw}: compatible and tested.',
-  fw_warn: 'Firmware {fw}: untested. Updating to 4.0.8 from the Tigo portal first is recommended. You can still proceed at your own risk.',
+  fw_warn: 'Firmware {fw}: untested (supported 4.0.0–4.0.8). You can still proceed at your own risk.',
   fw_continue: 'Continue',
   fw_bypass: 'Proceed anyway (at your own risk)',
   step2_title: '2. Enable remote access',
@@ -1039,7 +1039,7 @@ en: {
 };
 
 /* Page revision: bump on every change to this page (YYYY.MM.DD.N). */
-var PAGE_REV = '2026.12.20.2';
+var PAGE_REV = '2026.12.20.3';
 
 var curLang = 'it';
 
@@ -1124,7 +1124,7 @@ var respBuffer = '', respReady = false, respResolve = null, respTimeout = null;
 var logLines = 0;
 var currentChoice = '', deviceIp = '', installing = false;
 var allowUntested = false;  /* set when the user bypasses the firmware check */
-var TESTED_FW = /^v?4\.0\.8-ct(-[0-9]+)?$/;  /* the only tested base */
+var TESTED_FW = /^v?4\.0\.[0-8]-ct(-[0-9]+)?$/;  /* supported bases: 4.0.0-ct .. 4.0.8-ct */
 var currentStep = 1;
 
 var preConnect  = document.getElementById('preConnect');

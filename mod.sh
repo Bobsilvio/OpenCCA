@@ -98,15 +98,16 @@ state checking 'Looking for the latest OpenCCA release...'
 CURRENT=$(sed -n 's/^export TIGO_BUILD=//p' /mnt/ffs/mgmtu/res/version 2>/dev/null | head -n 1 | tr -cd 'A-Za-z0-9._-')
 log "current build: ${CURRENT:-unknown}"
 [ -n "$CURRENT" ] || die 'Cannot read the current firmware version.'
-# Only the -ct base this overlay is built for. The overlay applier re-checks the
-# supported prefix list that travels in the package, so this is an early guard.
+# Supported -ct bases: the whole 4.0.0-ct .. 4.0.8-ct range. The overlay applier
+# re-checks the supported prefix list that travels in the package, so this is an
+# early guard.
 case "$CURRENT" in
-    4.0.8-ct|4.0.8-ct-[0-9]*) ;;
+    4.0.[0-8]-ct|4.0.[0-8]-ct-[0-9]*) ;;
     *)
         if [ "$ALLOW_UNTESTED" = 1 ]; then
             log "WARNING: untested firmware $CURRENT, continuing because ALLOW_UNTESTED=1"
         else
-            die "This installer only supports a CCA already running 4.0.8-ct (found $CURRENT). Update it to Tigo 4.0.8 first."
+            die "This installer supports a CCA running 4.0.0-ct .. 4.0.8-ct (found $CURRENT). Update it to a Tigo 4.0.x first."
         fi
         ;;
 esac
