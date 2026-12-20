@@ -3,12 +3,12 @@
 </div>
 
 <div align="center">
-  <img src="docs/based-on.svg" alt="Original Tigo firmware 4.0.8-ct — nothing removed, features added" width="560">
+  <img src="docs/based-on.svg" alt="Original Tigo firmware 4.0.0–4.0.8 — nothing removed, features added" width="560">
 </div>
 
 <p align="center">
   <b>The original Tigo CCA2 firmware, with extra features added.</b><br>
-  Same vendor firmware (<b>4.0.8-ct</b>) — nothing removed — plus a local dashboard,
+  Same vendor firmware (<b>any Tigo 4.0.0 – 4.0.8</b>) — nothing removed — plus a local dashboard,
   update control and recovery tools.<br>
   Your panel data on your own network, without depending on the Tigo cloud.
 </p>
@@ -27,7 +27,8 @@
 
 ## What OpenCCA does
 
-OpenCCA starts from the vendor firmware **4.0.8-ct** and adds:
+OpenCCA runs on top of the vendor firmware already on the device — any Tigo base from **4.0.0-ct to
+4.0.8-ct** — and adds:
 
 | Feature | Where | What it gives you |
 |---|---|---|
@@ -82,8 +83,10 @@ A few basics that avoid most mistakes.
   a reset. After an OpenCCA install, the stored image is OpenCCA's own, so a reset restores OpenCCA,
   not the vendor firmware.
 
-Builds are named **`4.0.8-ct-N`** (`-ct-1`, `-ct-2`, …). When Tigo releases a new base (say 4.0.9),
-the next OpenCCA build is rebuilt on top of it as `4.0.9-ct-1`.
+OpenCCA installs as a small **overlay** on top of the Tigo firmware already on the device — any base
+from **`4.0.0-ct` to `4.0.8-ct`** — without replacing it. Overlay releases are numbered
+**`4.0.8-ct-N`** (`-ct-1`, `-ct-2`, …); that number is the OpenCCA build, not the base it runs on.
+Support for a newer Tigo base is added after it is tested.
 
 ## The dashboard
 
@@ -216,7 +219,7 @@ Read this before exposing anything.
 
 ## Known limitations
 
-- Tested only on a **CCA2** with base firmware **4.0.8**.
+- Runs on a **CCA2** with base firmware **4.0.0 – 4.0.8** (verified on 4.0.0, 4.0.1 and 4.0.8; the bases in between are bracketed by those).
 - Ports 80, 8080 and 8088 are plain HTTP; the manual dashboard upload and the recovery page have no
   signature check (use them on a trusted network only).
 - Add-on downloads are not signed yet.

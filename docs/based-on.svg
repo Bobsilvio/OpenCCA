@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="620" height="46" viewBox="0 0 620 46" role="img" aria-label="Original Tigo firmware 4.0.8-ct — nothing removed, features added">
-  <rect x="1" y="1" width="618" height="44" rx="22" fill="#1b2127" stroke="#30363d" stroke-width="1.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="46" viewBox="0 0 660 46" role="img" aria-label="Original Tigo firmware 4.0.0–4.0.8 — nothing removed, features added">
+  <rect x="1" y="1" width="658" height="44" rx="22" fill="#1b2127" stroke="#30363d" stroke-width="1.5"/>
   <!-- check mark -->
   <circle cx="27" cy="23" r="11" fill="#00c853"/>
   <path d="M22 23.5l3.4 3.4 6.1-7" fill="none" stroke="#0b1f14" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
   <text x="48" y="29" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="17" font-weight="600">
-    <tspan fill="#e6edf3">Original Tigo firmware </tspan><tspan fill="#ffb300" font-weight="800">4.0.8-ct</tspan><tspan fill="#7a8691">  ·  </tspan><tspan fill="#e6edf3">nothing removed, features added</tspan>
+    <tspan fill="#e6edf3">Original Tigo firmware </tspan><tspan fill="#ffb300" font-weight="800">4.0.0–4.0.8</tspan><tspan fill="#7a8691">  ·  </tspan><tspan fill="#e6edf3">nothing removed, features added</tspan>
   </text>
 </svg>
