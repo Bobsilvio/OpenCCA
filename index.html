@@ -1039,7 +1039,7 @@ en: {
 };
 
 /* Page revision: bump on every change to this page (YYYY.MM.DD.N). */
-var PAGE_REV = '2026.12.20.1';
+var PAGE_REV = '2026.12.20.2';
 
 var curLang = 'it';
 
@@ -1119,7 +1119,7 @@ var RN_CHAR_UUID  = '00001a42-0000-1000-8000-00805f9b34fb';
 var SESSION_SALT  = 159260;
 
 var device = null, server = null, writeChar = null, notifyChar = null;
-var connected = false, requestNum = 1, sessionKey = '';
+var connected = false, requestNum = 1, pendingReq = -1, sessionKey = '';
 var respBuffer = '', respReady = false, respResolve = null, respTimeout = null;
 var logLines = 0;
 var currentChoice = '', deviceIp = '', installing = false;
@@ -1337,6 +1337,7 @@ function onDisconnected() {
   connected = false; writeChar = null; notifyChar = null; sessionKey = '';
   /* Resolve any pending command first, so the install .then can render its
      done/reboot notice. */
+  pendingReq = -1;
   if (respResolve) { respResolve('(disconnected)'); respResolve = null; }
   log(t('log_disconnected'), 'warn');
   /* During install the CCA reboots and BLE drops on purpose: keep the
@@ -1346,13 +1347,15 @@ function onDisconnected() {
 }
 
 function onNotify(event) {
+  if (!respResolve) return;                      // no command is awaiting a reply
   var data = new Uint8Array(event.target.value.buffer);
-  if (!data.length) return;
+  // The CCA frames every notification packet as [reqNum][2 header bytes][body...]
+  // (the Tigo app strips 3 bytes unconditionally and keys fragments by reqNum).
+  if (data.length < 3) return;
+  if (data[0] !== pendingReq) { log('RX stray req#' + data[0], 'dim'); return; }
   log('RX [' + data.length + 'B]', 'dim');
 
-  var offset = 0;
-  if (data.length >= 3 && data[1] === 0x00) offset = 3;
-  for (var i = offset; i < data.length; i++) {
+  for (var i = 3; i < data.length; i++) {
     if (data[i] === 0) { respReady = true; break; }
     respBuffer += String.fromCharCode(data[i]);
   }
@@ -1363,8 +1366,9 @@ function onNotify(event) {
     }
     if (depth === 0) respReady = true;
   }
-  if (respReady && respResolve) {
+  if (respReady) {
     clearTimeout(respTimeout);
+    pendingReq = -1;
     var result = respBuffer; respBuffer = ''; respReady = false;
     var resolve = respResolve; respResolve = null; resolve(result);
   }
@@ -1376,6 +1380,7 @@ function sendBleCommand(params) {
     respBuffer = ''; respReady = false; respResolve = resolve;
     var reqNum = requestNum;
     requestNum = requestNum >= 255 ? 1 : requestNum + 1;
+    pendingReq = reqNum;
     var paramBytes = new TextEncoder().encode(params);
     var msg = new Uint8Array(paramBytes.length + 2);
     msg[0] = reqNum; msg.set(paramBytes, 1); msg[msg.length - 1] = 0;
@@ -1383,13 +1388,13 @@ function sendBleCommand(params) {
     respTimeout = setTimeout(function() {
       if (respResolve) {
         var partial = respBuffer || '(timeout)';
-        respBuffer = ''; respReady = false;
+        respBuffer = ''; respReady = false; pendingReq = -1;
         var r = respResolve; respResolve = null; r(partial);
       }
     }, 15000);
     writeChar.writeValueWithResponse(msg).catch(function(err) {
       log('Write error: ' + err.message, 'err');
-      clearTimeout(respTimeout);
+      clearTimeout(respTimeout); pendingReq = -1;
       var r = respResolve; respResolve = null;
       if (r) r('{"error":"' + err.message + '"}');
     });
