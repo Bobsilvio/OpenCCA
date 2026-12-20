@@ -1549,12 +1549,15 @@ function retrySsh() {
 
 document.getElementById('btnAccess').addEventListener('click', function() {
   if (!connected) return;
-  /* Start dropbear if needed, then confirm it is actually running. dropbear with
-     no port arg listens on tcp/22, so a live pid means SSH is reachable; pidof is
+  /* Start dropbear via Tigo's rc.ssh, which keeps the host keys on /mnt/id
+     (persistent, writable) and launches dropbear with explicit -r/-d key paths.
+     A bare "dropbear -R" fails on units whose /etc/dropbear is missing, because
+     the rootfs is read-only and the key cannot be generated/stored there.
+     dropbear listens on tcp/22, so a live pid means SSH is reachable; pidof is
      reliable on BusyBox, unlike netstat. We also report the :22 listen count for
      the log, but the OK decision rests on the pid so a missing netstat can't give
      a false failure. */
-  var cmd = 'pidof dropbear >/dev/null 2>&1 || dropbear -R 2>/dev/null; sleep 1; ' +
+  var cmd = 'pidof dropbear >/dev/null 2>&1 || /etc/rc.ssh >/dev/null 2>&1; sleep 1; ' +
     "P=$(netstat -ltn 2>/dev/null | grep -cE '[:.]22[[:space:]]'); " +
     "DIP=$(ifconfig 2>/dev/null | sed -n 's/.*inet addr:\\([0-9.]*\\).*/\\1/p' | grep -v '^127\\.' | head -1); " +
     "[ -n \"$DIP\" ] || DIP=$(ip -4 -o addr 2>/dev/null | sed -n 's#.*inet \\([0-9.]*\\)/.*#\\1#p' | grep -v '^127\\.' | head -1); " +
