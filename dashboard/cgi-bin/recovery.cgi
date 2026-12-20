@@ -296,8 +296,8 @@ INITEOF
     mkdir -p "$OPENCCA_DIR/cgi-bin"
     chmod 755 "$OPENCCA_DIR/cgi-bin/"*.cgi 2>/dev/null
 
-    # SSH
-    pidof dropbear >/dev/null 2>&1 || dropbear -R 2>/dev/null
+    # SSH (via Tigo's rc.ssh: host keys on /mnt/id, persistent; -R fails on ro rootfs)
+    pidof dropbear >/dev/null 2>&1 || /etc/rc.ssh >/dev/null 2>&1
     sed -i 's/START_SSH=n/START_SSH=y/' /mnt/ffs/etc/system.conf 2>/dev/null
     grep -q 'START_SSH=y' /mnt/ffs/etc/system.conf 2>/dev/null || echo 'START_SSH=y' >> /mnt/ffs/etc/system.conf
 

@@ -1,0 +1,57 @@
+/* OpenCCA process monitor (processes.html) — uses files.css for tools/dialog */
+.ps-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.ps-stat {
+  display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; min-width: 0;
+  border: 1px solid var(--line); border-radius: var(--radius-s); background: rgba(255,255,255,.025);
+}
+.ps-sl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.ps-stat b { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.ps-ss { font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 560px) { .ps-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.ps-head, .ps-row {
+  display: grid; align-items: center; gap: 10px;
+  grid-template-columns: 52px minmax(0, 1fr) 80px 52px 72px 34px;
+}
+.ps-head {
+  padding: 6px 4px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .05em;
+  border-bottom: 1px solid var(--line);
+}
+.ps-head span:nth-child(4), .ps-head span:nth-child(5) { text-align: right; }
+.ps-row { padding: 7px 4px; border-bottom: 1px solid var(--line); font-size: 13px; cursor: pointer; }
+.ps-row:hover { background: rgba(255,255,255,.03); }
+.ps-row.kt { opacity: .55; }
+.ps-row.zombie .ps-n b { color: var(--amber); }
+.ps-pid { font: 12px var(--mono); color: var(--muted); }
+.ps-name { min-width: 0; }
+.ps-n { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ps-n b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ps-c { font: 11.5px var(--mono); color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+.ps-st { font: 10px var(--mono); padding: 1px 5px; border-radius: 5px; background: rgba(255,255,255,.06); color: var(--muted); flex: none; }
+.ps-st.st-R { background: rgba(0,230,118,.15); color: var(--accent); }
+.ps-st.st-D, .ps-st.st-T { background: rgba(255,171,64,.15); color: var(--amber); }
+.ps-st.st-Z { background: rgba(255,82,82,.15); color: #ff9b9b; }
+.ps-lock { font-size: 11px; flex: none; opacity: .7; }
+.ps-u { font: 12px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ps-cpu, .ps-rss { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.ps-cpu.hot { color: var(--sun); font-weight: 600; }
+.ps-legend { padding: 10px 4px 2px; font-size: 11px; color: var(--dim); }
+
+@media (max-width: 560px) {
+  .ps-head, .ps-row { grid-template-columns: 44px minmax(0, 1fr) 40px 58px 30px; gap: 8px; }
+  .ps-u, .ps-head span:nth-child(3) { display: none; }
+}
+
+.ps-det dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0 0 12px; font-size: 13px; }
+.ps-det dt { color: var(--muted); }
+.ps-det dd { margin: 0; font-family: var(--mono); }
+.ps-cmd {
+  margin: 4px 0 12px; padding: 8px 10px; max-height: 140px; overflow: auto;
+  background: rgba(0,0,0,.3); border: 1px solid var(--line); border-radius: 8px;
+  font: 12px/1.4 var(--mono); white-space: pre-wrap; word-break: break-all; color: var(--text);
+}
+.ps-other { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.ps-prot { color: var(--amber); }
+.ps-q { color: var(--text); font-weight: 600; }
+#fm-dlg-btns { flex-wrap: wrap; }
+.btn.warn-btn { background: rgba(255,171,64,.12); border-color: rgba(255,171,64,.4); color: var(--amber); }

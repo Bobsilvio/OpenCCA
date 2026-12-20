@@ -1751,3 +1751,43 @@ body { overflow-x: clip; }
   .kv:has(#ota-toggle) .k { max-width: none; flex: 1 1 100%; white-space: normal; padding-right: 0; }
   .kv:has(#ota-toggle) .v { justify-content: flex-start; }
 }
+
+/* ---------- Phone tab bar: "More" button + sheet (app.js initMoreMenu) ---- */
+.tabbar a.tab-more { display: none; }
+.tab-sheet { display: none; }
+@media (max-width: 959px) {
+  .tabbar a.tab-extra { display: none; }
+  .tabbar a.tab-more { display: flex; flex: 1 1 auto; }
+  .tabbar a.tab-more.is-current, .tabbar a.tab-more.open { color: var(--text); }
+  .tabbar a.tab-more.is-current svg { color: var(--accent); }
+  .tabbar a.tab-more.is-current::before { opacity: 1; transform: translate(-50%, calc(-50% - 9px)) scale(1); }
+  .tab-sheet:not([hidden]) {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
+    position: fixed; z-index: 31; right: 8px; left: 8px;
+    bottom: calc(var(--tabbar-h) + var(--safe-b) + 8px);
+    padding: 10px; border-radius: 18px;
+    background: rgba(15, 20, 36, .97);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    backdrop-filter: blur(18px) saturate(150%);
+    border: 1px solid var(--line-2);
+    box-shadow: 0 -10px 40px -10px rgba(0,0,0,.8);
+    animation: tab-sheet-in .16s ease-out;
+  }
+  .tab-sheet a {
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    min-height: 72px; padding: 8px 4px; border-radius: 12px;
+    color: var(--muted); text-decoration: none; font-size: 12px; font-weight: 600;
+    background: rgba(255,255,255,.03); border: 1px solid var(--line);
+  }
+  .tab-sheet a svg { width: 24px; height: 24px; }
+  .tab-sheet a:active, .tab-sheet a:hover { background: rgba(255,255,255,.07); color: var(--text); }
+  .tab-sheet a[aria-current="page"] { color: var(--text); border-color: rgba(0,230,118,.35); background: rgba(0,230,118,.08); }
+  .tab-sheet a[aria-current="page"] svg { color: var(--accent); }
+  .tab-sheet a.has-update::after {
+    content: ""; position: absolute; top: 10px; right: calc(50% - 20px);
+    width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+  }
+}
+@keyframes tab-sheet-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .tab-sheet:not([hidden]) { animation: none; } }
+@media (min-width: 960px) { .tabbar { overflow-y: auto; scrollbar-width: none; } .tabbar::-webkit-scrollbar { display: none; } }

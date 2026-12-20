@@ -20,7 +20,13 @@
       pw_mismatch: 'The passwords do not match.',
       pw_bad_user: 'Username: letters, digits, . _ - only.',
       panel_pw_confirm_off: 'Remove the password? Anyone on the network will be able to use this panel.',
+      fm_title: 'File manager',
+      fm_card_note: 'Browse, upload, download, edit, rename, copy, move and delete files on the CCA, and change their permissions. Needs the panel password.',
+      fm_open_btn: 'Open file manager',
       tab_update: 'Update',
+      tab_files: 'Files',
+      tab_procs: 'Processes',
+      tab_more: 'More',
       _name: 'English',
       power_now: 'Power now',
       loading: 'Loading',
@@ -141,6 +147,10 @@
       failed: 'Failed',
       scanning: 'Scanning panels...',
       request_failed: 'Request failed',
+      sysbk_running: 'Creating system backup',
+      sysbk_wait: 'This can take a few minutes. You can keep using the dashboard.',
+      sysbk_done: 'System backup created.',
+      sysbk_error: 'System backup failed.',
       rescan_failed: 'Rescan failed',
       local_data_server: 'Local Data Server',
       lds_running: 'Local Data Server is running',
@@ -220,6 +230,9 @@
       restore_access: 'Restore all access',
       restore_note: 'Set both passwords to <code>$olar</code>, enable SSH + Telnet.',
       restore_all: 'Restore all access',
+      setup_wizard: 'Setup wizard',
+      setup_wizard_note: 'Re-run the first-time setup to review the Tigo update block, LAN access and Telnet.',
+      reopen_wizard: 'Reopen setup wizard',
       update_opencca: 'Update OpenCCA',
       upload_note: 'Upload a <code>.tar.gz</code> with only the changed files. Structure must match: <code>index.html</code>, <code>app.js</code>, <code>cgi-bin/api.cgi</code>, etc.',
       drop_or_click: 'Drop <code>.tar.gz</code> here or click to select',
@@ -291,6 +304,13 @@
       ota_warn: 'If allowed, the next original Tigo firmware downloads and installs automatically, removing OpenCCA.',
       lda_help: 'Serves the plant’s live data as a Modbus RTU slave on the CCA’s RS485 port, so an external Modbus master (datalogger, PLC, or a gateway to Home Assistant) can read it locally, without the cloud. Enable it only if a device is wired to the RS485 port.',
       ota_vendor: 'Original Tigo firmware',
+      lan_title: 'LAN access to Tigo pages',
+      lan_access: 'LAN access',
+      lan_url: 'Open Tigo pages',
+      lan_help: 'Opens the original Tigo pages to your home network and Tailscale (not only over VPN) on the normal port, keeping the Tigo login. No binary change and no reboot: it takes effect immediately.',
+      lan_on: 'Enabled',
+      lan_off: 'Disabled',
+      lan_na: 'Not available',
       svc_running: '{0} is running',
       svc_not_running: '{0} is not running',
       stop: 'Stop',
@@ -358,7 +378,13 @@
       pw_mismatch: 'Le password non coincidono.',
       pw_bad_user: 'Nome utente: solo lettere, cifre, . _ -',
       panel_pw_confirm_off: 'Rimuovere la password? Chiunque sulla rete potrà usare questo pannello.',
+      fm_title: 'File manager',
+      fm_card_note: 'Sfoglia, carica, scarica, modifica, rinomina, copia, sposta ed elimina i file del CCA, e cambiane i permessi. Richiede la password del pannello.',
+      fm_open_btn: 'Apri file manager',
       tab_update: 'Aggiorna',
+      tab_files: 'File',
+      tab_procs: 'Processi',
+      tab_more: 'Altro',
       _name: 'Italiano',
       power_now: 'Potenza attuale',
       loading: 'Caricamento',
@@ -477,6 +503,10 @@
       failed: 'Errore',
       scanning: 'Scansione pannelli...',
       request_failed: 'Richiesta fallita',
+      sysbk_running: 'Creazione backup di sistema',
+      sysbk_wait: 'Può richiedere qualche minuto. Puoi continuare a usare il pannello.',
+      sysbk_done: 'Backup di sistema creato.',
+      sysbk_error: 'Backup di sistema non riuscito.',
       rescan_failed: 'Scansione fallita',
       local_data_server: 'Server Dati Locale',
       lds_running: 'Server Dati Locale attivo',
@@ -556,6 +586,9 @@
       restore_access: 'Ripristina accesso',
       restore_note: 'Imposta entrambe le password a <code>$olar</code>, attiva SSH + Telnet.',
       restore_all: 'Ripristina tutto',
+      setup_wizard: 'Configurazione guidata',
+      setup_wizard_note: 'Riapri la configurazione iniziale per rivedere il blocco aggiornamenti Tigo, l\'accesso LAN e Telnet.',
+      reopen_wizard: 'Riapri la configurazione guidata',
       update_opencca: 'Aggiorna OpenCCA',
       upload_note: 'Carica un <code>.tar.gz</code> con solo i file modificati. La struttura deve corrispondere: <code>index.html</code>, <code>app.js</code>, <code>cgi-bin/api.cgi</code>, ecc.',
       drop_or_click: 'Trascina <code>.tar.gz</code> qui o clicca per selezionare',
@@ -627,6 +660,13 @@
       ota_warn: 'Se consentito, il prossimo firmware Tigo originale viene scaricato e installato automaticamente, rimuovendo OpenCCA.',
       lda_help: 'Espone i dati live dell’impianto come slave Modbus RTU sulla porta RS485 del CCA, così un master Modbus esterno (datalogger, PLC o un gateway verso Home Assistant) può leggerli in locale, senza cloud. Attivalo solo se hai un dispositivo collegato alla porta RS485.',
       ota_vendor: 'Firmware Tigo originale',
+      lan_title: 'Accesso LAN alle pagine Tigo',
+      lan_access: 'Accesso LAN',
+      lan_url: 'Apri le pagine Tigo',
+      lan_help: 'Apre le pagine Tigo originali verso la rete di casa e Tailscale (non solo da VPN) sulla porta normale, mantenendo il login Tigo. Nessuna modifica binaria e nessun riavvio: ha effetto subito.',
+      lan_on: 'Attivo',
+      lan_off: 'Non attivo',
+      lan_na: 'Non disponibile',
       svc_running: '{0} è attivo',
       svc_not_running: '{0} non è attivo',
       stop: 'Ferma',
@@ -694,7 +734,13 @@
       pw_mismatch: 'Die Passwörter stimmen nicht überein.',
       pw_bad_user: 'Benutzername: nur Buchstaben, Ziffern, . _ -',
       panel_pw_confirm_off: 'Passwort entfernen? Jeder im Netzwerk kann dann dieses Panel nutzen.',
+      fm_title: 'Dateimanager',
+      fm_card_note: 'Dateien auf dem CCA durchsuchen, hoch- und herunterladen, bearbeiten, umbenennen, kopieren, verschieben, löschen und ihre Rechte ändern. Erfordert das Panel-Passwort.',
+      fm_open_btn: 'Dateimanager öffnen',
       tab_update: 'Update',
+      tab_files: 'Dateien',
+      tab_procs: 'Prozesse',
+      tab_more: 'Mehr',
       _name: 'Deutsch',
       power_now: 'Aktuelle Leistung',
       loading: 'Laden',
@@ -892,6 +938,9 @@
       restore_access: 'Zugang wiederherstellen',
       restore_note: 'Beide Passwörter auf <code>$olar</code> setzen, SSH + Telnet aktivieren.',
       restore_all: 'Alles wiederherstellen',
+      setup_wizard: 'Einrichtungsassistent',
+      setup_wizard_note: 'Starte die Ersteinrichtung erneut, um Tigo-Update-Sperre, LAN-Zugriff und Telnet zu prüfen.',
+      reopen_wizard: 'Assistent erneut öffnen',
       update_opencca: 'OpenCCA aktualisieren',
       upload_note: 'Eine <code>.tar.gz</code> mit nur den geänderten Dateien hochladen. Struktur muss übereinstimmen: <code>index.html</code>, <code>app.js</code>, <code>cgi-bin/api.cgi</code>, usw.',
       drop_or_click: '<code>.tar.gz</code> hierher ziehen oder klicken zum Auswählen',
@@ -1026,7 +1075,13 @@
       pw_mismatch: 'Les mots de passe ne correspondent pas.',
       pw_bad_user: 'Nom d’utilisateur : lettres, chiffres, . _ - uniquement.',
       panel_pw_confirm_off: 'Supprimer le mot de passe ? Tout le réseau pourra utiliser ce panneau.',
+      fm_title: 'Gestionnaire de fichiers',
+      fm_card_note: 'Parcourir, envoyer, télécharger, modifier, renommer, copier, déplacer et supprimer les fichiers du CCA, et changer leurs permissions. Nécessite le mot de passe du panneau.',
+      fm_open_btn: 'Ouvrir le gestionnaire',
       tab_update: 'MàJ',
+      tab_files: 'Fichiers',
+      tab_procs: 'Processus',
+      tab_more: 'Plus',
       _name: 'Français',
       power_now: 'Puissance actuelle',
       loading: 'Chargement',
@@ -1224,6 +1279,9 @@
       restore_access: 'Restaurer l\'accès',
       restore_note: 'Mettre les deux mots de passe à <code>$olar</code>, activer SSH + Telnet.',
       restore_all: 'Tout restaurer',
+      setup_wizard: 'Assistant de configuration',
+      setup_wizard_note: 'Relancez la configuration initiale pour revoir le blocage des mises à jour Tigo, l\'accès LAN et Telnet.',
+      reopen_wizard: 'Rouvrir l\'assistant',
       update_opencca: 'Mettre à jour OpenCCA',
       upload_note: 'Télécharger un <code>.tar.gz</code> avec uniquement les fichiers modifiés. La structure doit correspondre : <code>index.html</code>, <code>app.js</code>, <code>cgi-bin/api.cgi</code>, etc.',
       drop_or_click: 'Déposer <code>.tar.gz</code> ici ou cliquer pour sélectionner',
@@ -1358,7 +1416,13 @@
       pw_mismatch: 'Las contraseñas no coinciden.',
       pw_bad_user: 'Usuario: solo letras, cifras, . _ -',
       panel_pw_confirm_off: '¿Quitar la contraseña? Cualquiera en la red podrá usar este panel.',
+      fm_title: 'Gestor de archivos',
+      fm_card_note: 'Explorar, subir, descargar, editar, renombrar, copiar, mover y eliminar archivos del CCA, y cambiar sus permisos. Requiere la contraseña del panel.',
+      fm_open_btn: 'Abrir gestor de archivos',
       tab_update: 'Actualizar',
+      tab_files: 'Archivos',
+      tab_procs: 'Procesos',
+      tab_more: 'Más',
       _name: 'Español',
       power_now: 'Potencia actual',
       loading: 'Cargando',
@@ -1556,6 +1620,9 @@
       restore_access: 'Restaurar acceso',
       restore_note: 'Establecer ambas contraseñas a <code>$olar</code>, activar SSH + Telnet.',
       restore_all: 'Restaurar todo',
+      setup_wizard: 'Asistente de configuración',
+      setup_wizard_note: 'Vuelve a ejecutar la configuración inicial para revisar el bloqueo de actualizaciones Tigo, el acceso LAN y Telnet.',
+      reopen_wizard: 'Reabrir el asistente',
       update_opencca: 'Actualizar OpenCCA',
       upload_note: 'Subir un <code>.tar.gz</code> con solo los archivos modificados. La estructura debe coincidir: <code>index.html</code>, <code>app.js</code>, <code>cgi-bin/api.cgi</code>, etc.',
       drop_or_click: 'Arrastrar <code>.tar.gz</code> aquí o clic para seleccionar',
@@ -1675,8 +1742,10 @@
   };
 
   /* ---- runtime ---- */
-  var curLang = localStorage.getItem('oc_lang') || (navigator.language || '').substring(0, 2);
-  if (!LANGS[curLang]) curLang = 'en';
+  // OpenCCA defaults to English everywhere; the browser language is NOT used.
+  // A choice made in the language picker is remembered (localStorage).
+  var curLang = localStorage.getItem('oc_lang');
+  if (!curLang || !LANGS[curLang]) curLang = 'en';
 
   window.OC_LANGS = LANGS;
   window.OC_LANG = curLang;
@@ -1689,11 +1758,13 @@
     return s;
   };
 
-  window.setLang = function (code) {
+  window.setLang = function (code, persist) {
     if (!LANGS[code]) return;
     curLang = code;
     window.OC_LANG = code;
-    localStorage.setItem('oc_lang', code);
+    // Persist only an explicit user choice, so applying the default on load does
+    // not make it sticky (that would defeat the English default).
+    if (persist !== false) localStorage.setItem('oc_lang', code);
     document.querySelectorAll('[data-i18n]').forEach(function (el) {
       var key = el.getAttribute('data-i18n');
       if (el.tagName === 'INPUT') {

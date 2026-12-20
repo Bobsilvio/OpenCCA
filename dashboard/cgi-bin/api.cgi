@@ -40,6 +40,25 @@ is_default_password() {
 root_hash_now() { awk -F: '$1 == "root" { print $2; exit }' /etc/shadow 2>/dev/null; }
 web_hash_now() { sed -n 's#^/:Tigo:##p' /etc/httpd.conf 2>/dev/null | head -n 1; }
 
+# Golden backup refresh. After a change that must survive a Tigo revert (a
+# password, or the LAN patch), rebuild the revert image so it carries the new
+# state. It compresses the whole firmware (~10 MB), so it runs detached in the
+# background and the dashboard polls GET view=backup for progress. No-op unless
+# a golden backup already exists (image-stock.tar.bz2 present).
+MAKE_BACKUP=/mnt/ffs/sbin/opencca_make_backup.sh
+# Launch the (slow) golden-backup build detached, unless one is already running.
+backup_run_async() {  # mode: build|refresh
+    [ -x "$MAKE_BACKUP" ] || return 0
+    grep -q '"state":"running"' /mnt/ffs/data/opencca-backup.state 2>/dev/null && return 0
+    nohup sh "$MAKE_BACKUP" "${1:-refresh}" >/dev/null 2>&1 </dev/null &
+}
+# Maintenance after a firmware-tree change (the LAN .so patch): only keep an
+# EXISTING golden backup in step; never create one implicitly.
+backup_refresh_async() {
+    [ -f /mnt/backup/opencca-golden ] || return 0
+    backup_run_async refresh
+}
+
 json_ok() {
     printf 'Content-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\n\r\n'
 }
@@ -60,11 +79,50 @@ GET)
 
     case "$ACTION" in
 
+    wizard)
+        # Lightweight gate for the first-run wizard: only the few fields it needs,
+        # none of the heavy work in status (no sunrise awk, mem/flash, service scan),
+        # so the wizard can appear immediately on page load.
+        OTA_BLOCKED="true"
+        [ "$(sed -n 's/^MODE=//p' /mnt/ffs/etc/opencca-ota.conf 2>/dev/null | head -n 1)" = "allow" ] && OTA_BLOCKED="false"
+        LAN_ACCESS="na"
+        if [ -x /mnt/ffs/sbin/opencca_lan_snat.sh ]; then
+            _ls=$(sh /mnt/ffs/sbin/opencca_lan_snat.sh status 2>/dev/null | sed -n 's/^snat=\([a-z]*\).*/\1/p')
+            [ -n "$_ls" ] && LAN_ACCESS="$_ls"
+        fi
+        SETUP_DONE="false"; [ -f /mnt/ffs/etc/opencca-setup-done ] && SETUP_DONE="true"
+        TELNET_BOOT="false"
+        grep -q '@reboot.*telnetd' /mnt/ffs/etc/crontabs/root 2>/dev/null && TELNET_BOOT="true"
+        printf '{"opencca":{"setup_done":%s,"ota_blocked":%s,"lan_access":"%s"},"services":{"telnet":{"boot":%s}}}\n' \
+            "$SETUP_DONE" "$OTA_BLOCKED" "$LAN_ACCESS" "$TELNET_BOOT"
+        ;;
+
+    sysbackup)
+        # Progress of the golden (system) backup rebuild, polled after a save.
+        # Distinct from update.cgi's view=backup (the OTA config-backup download).
+        if [ -f /mnt/ffs/data/opencca-backup.state ]; then
+            cat /mnt/ffs/data/opencca-backup.state
+        else
+            GOLD=false; [ -f /mnt/backup/opencca-golden ] && GOLD=true
+            printf '{"state":"idle","golden":%s}\n' "$GOLD"
+        fi
+        ;;
+
     status)
         WORK=$(mktemp -d /tmp/opencca-diag.XXXXXX) || { printf '{"error":"tmpdir"}\n'; exit 1; }
         trap "rm -rf '$WORK'" EXIT
 
         FW=$(cat /mnt/ffs/mgmtu/res/version 2>/dev/null | sed -n 's/^export TIGO_BUILD=//p' | head -1 | tr -cd 'A-Za-z0-9._-')
+        # Firmware gate: is this build one OpenCCA is verified on? (etc/opencca-supported, prefix match)
+        FW_SUPPORTED=false
+        if [ -f /mnt/ffs/etc/opencca-supported ]; then
+            while IFS= read -r _pref; do
+                [ -n "$_pref" ] || continue
+                case "$FW" in "$_pref"*) FW_SUPPORTED=true; break;; esac
+            done < /mnt/ffs/etc/opencca-supported
+        else
+            case "$FW" in 4.0.[0-8]-ct*|4.0.[0-8]) FW_SUPPORTED=true;; esac
+        fi
         SERIAL=$(head -1 /mnt/id/unit_id 2>/dev/null | tr -d '\r\n')
         KERN=$(uname -r)
         UP=$(awk '{d=int($1/86400);h=int(($1%86400)/3600);m=int(($1%3600)/60);if(d>0)printf "%dd %dh %dm",d,h,m;else if(h>0)printf "%dh %dm",h,m;else printf "%dm",m}' /proc/uptime)
@@ -109,6 +167,17 @@ GET)
         OTA_BLOCKED="true"
         [ "$(sed -n 's/^MODE=//p' /mnt/ffs/etc/opencca-ota.conf 2>/dev/null | head -n 1)" = "allow" ] && OTA_BLOCKED="false"
 
+        # Optional LAN-access (nat SNAT) state and first-run setup flag.
+        LAN_ACCESS="na"
+        if [ -x /mnt/ffs/sbin/opencca_lan_snat.sh ]; then
+            _ls=$(sh /mnt/ffs/sbin/opencca_lan_snat.sh status 2>/dev/null | sed -n 's/^snat=\([a-z]*\).*/\1/p')
+            [ -n "$_ls" ] && LAN_ACCESS="$_ls"
+        fi
+        SETUP_DONE="false"; [ -f /mnt/ffs/etc/opencca-setup-done ] && SETUP_DONE="true"
+
+        # Installed OpenCCA build (e.g. 4.0.8-ct-15), distinct from the Tigo firmware.
+        OCCA_BUILD=$(sed -n 's/^opencca_build=//p' /mnt/ffs/etc/opencca-version 2>/dev/null | head -n 1)
+
         SSH_BOOT="false"
         grep -q 'START_SSH=y' /mnt/ffs/etc/system.conf 2>/dev/null && SSH_BOOT="true"
 
@@ -134,7 +203,7 @@ GET)
         fi
 
         cat <<EOF
-{"device":{"firmware":"$FW","serial":"$SERIAL","kernel":"$KERN","uptime":"$UP","clock":"$CLOCK","cpu_temp":"$TEMP","mem_used":"$MEM_USED","mem_total":"$MEM_TOT","flash_used":"$FLASH_USED","flash_total":"$FLASH_TOT"},"network":{"wlan0":"$WLAN","eth0":"$ETH","gateway":"$GW","dns":"$DNS"},"services":{"ssh":{"running":$([ -n "$ssh_pid" ] && echo true || echo false),"boot":$SSH_BOOT,"pid":"$ssh_pid"},"telnet":{"running":$([ -n "$telnet_pid" ] && echo true || echo false),"boot":$TELNET_BOOT,"pid":"$telnet_pid"},"bluetooth":{"running":$([ -n "$bt_pid" ] && echo true || echo false),"pid":"$bt_pid"},"mesh":{"running":$([ -n "$mesh_pid" ] && echo true || echo false),"pid":"$mesh_pid"},"cloud":{"running":$([ -n "$cloud_pid" ] && echo true || echo false),"pid":"$cloud_pid"},"web":{"running":$([ -n "$web_pid" ] && echo true || echo false),"pid":"$web_pid"},"cron":{"running":$([ -n "$cron_pid" ] && echo true || echo false),"pid":"$cron_pid"}$EXTRA_SVC},"opencca":{"ota_blocked":$OTA_BLOCKED,"panel_user":"$PANEL_USER","default_root":$DEFAULT_ROOT,"default_web":$DEFAULT_WEB,"version":"0.2"},"sun":{"rise":"$SUNRISE","set":"$SUNSET"}}
+{"device":{"firmware":"$FW","firmware_supported":$FW_SUPPORTED,"serial":"$SERIAL","kernel":"$KERN","uptime":"$UP","clock":"$CLOCK","cpu_temp":"$TEMP","mem_used":"$MEM_USED","mem_total":"$MEM_TOT","flash_used":"$FLASH_USED","flash_total":"$FLASH_TOT"},"network":{"wlan0":"$WLAN","eth0":"$ETH","gateway":"$GW","dns":"$DNS"},"services":{"ssh":{"running":$([ -n "$ssh_pid" ] && echo true || echo false),"boot":$SSH_BOOT,"pid":"$ssh_pid"},"telnet":{"running":$([ -n "$telnet_pid" ] && echo true || echo false),"boot":$TELNET_BOOT,"pid":"$telnet_pid"},"bluetooth":{"running":$([ -n "$bt_pid" ] && echo true || echo false),"pid":"$bt_pid"},"mesh":{"running":$([ -n "$mesh_pid" ] && echo true || echo false),"pid":"$mesh_pid"},"cloud":{"running":$([ -n "$cloud_pid" ] && echo true || echo false),"pid":"$cloud_pid"},"web":{"running":$([ -n "$web_pid" ] && echo true || echo false),"pid":"$web_pid"},"cron":{"running":$([ -n "$cron_pid" ] && echo true || echo false),"pid":"$cron_pid"}$EXTRA_SVC},"opencca":{"build":"$OCCA_BUILD","ota_blocked":$OTA_BLOCKED,"lan_access":"$LAN_ACCESS","setup_done":$SETUP_DONE,"panel_user":"$PANEL_USER","default_root":$DEFAULT_ROOT,"default_web":$DEFAULT_WEB,"version":"0.2"},"sun":{"rise":"$SUNRISE","set":"$SUNSET"}}
 EOF
         ;;
 
@@ -710,7 +779,10 @@ unset IFS
 
 case "$action" in
     ssh)
-        pidof dropbear >/dev/null 2>&1 || dropbear -R 2>/dev/null
+        # Start SSH via Tigo's rc.ssh: host keys live on /mnt/id (persistent,
+        # writable). Bare "dropbear -R" fails because /etc/dropbear is on the
+        # read-only rootfs, so it cannot generate/store a host key.
+        pidof dropbear >/dev/null 2>&1 || /etc/rc.ssh >/dev/null 2>&1
         mount -o remount,rw /mnt/ffs 2>/dev/null
         sed -i 's/START_SSH=n/START_SSH=y/' /mnt/ffs/etc/system.conf 2>/dev/null
         if ! grep -q 'START_SSH=y' /mnt/ffs/etc/system.conf 2>/dev/null; then
@@ -722,7 +794,7 @@ case "$action" in
     ssh_restart)
         killall dropbear 2>/dev/null
         sleep 1
-        dropbear -R 2>/dev/null
+        /etc/rc.ssh >/dev/null 2>&1
         json_reply '200 OK' true 'SSH restarted.'
         ;;
     ssh_stop)
@@ -854,6 +926,42 @@ case "$action" in
             json_reply '500 Internal Server Error' false 'Could not write the OTA mode file.'
         sync
         json_reply '200 OK' true 'Vendor OTA allowed: the next original Tigo firmware will install and remove OpenCCA.'
+        ;;
+    lan_on|lan_off)
+        # LAN access to the stock Tigo pages via a nat SNAT (native port 80, no
+        # binary patch, version-agnostic). The enabled marker rides into the
+        # golden backup so a Tigo revert keeps the user's choice; S083 re-applies
+        # the rule at boot when the marker is present.
+        [ -x /mnt/ffs/sbin/opencca_lan_snat.sh ] || json_reply '501 Not Implemented' false 'LAN access is not available on this build.'
+        if [ "$action" = lan_on ]; then
+            mount -o remount,rw /mnt/ffs 2>/dev/null
+            : > /mnt/ffs/etc/opencca-lan-enabled 2>/dev/null
+            _out=$(sh /mnt/ffs/sbin/opencca_lan_snat.sh apply 2>&1)
+            if sh /mnt/ffs/sbin/opencca_lan_snat.sh status 2>/dev/null | grep -q '^snat=on'; then
+                sync; backup_refresh_async
+                json_reply '200 OK' true 'LAN access enabled.'
+            else
+                rm -f /mnt/ffs/etc/opencca-lan-enabled 2>/dev/null; sync
+                json_reply '500 Internal Server Error' false "LAN access could not start: $_out"
+            fi
+        else
+            sh /mnt/ffs/sbin/opencca_lan_snat.sh remove >/dev/null 2>&1
+            mount -o remount,rw /mnt/ffs 2>/dev/null
+            rm -f /mnt/ffs/etc/opencca-lan-enabled 2>/dev/null
+            sync; backup_refresh_async
+            json_reply '200 OK' true 'LAN access disabled.'
+        fi
+        ;;
+    setup_done)
+        mount -o remount,rw /mnt/ffs 2>/dev/null
+        : > /mnt/ffs/etc/opencca-setup-done 2>/dev/null || json_reply '500 Internal Server Error' false 'Could not write the setup flag.'
+        sync
+        # First golden backup: capture the fully-configured baseline (OpenCCA
+        # files + the LAN .so state) so a Tigo revert can restore OpenCCA.
+        # Passwords and Tigo settings ride on the vendor's backup_conf, so they
+        # are not our concern here. Runs in the background; UI polls view=backup.
+        backup_run_async build
+        json_reply '200 OK' true 'Setup marked complete.'
         ;;
     rescan)
         TOPO_FILE="/mnt/ffs/data/topology.json"

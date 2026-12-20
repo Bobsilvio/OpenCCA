@@ -109,6 +109,43 @@
     }, 30000);
   }
 
+  /* ---------- System (golden) backup progress --------------------------- */
+  // After the wizard finishes (setup_done) or a LAN toggle, the CCA rebuilds the
+  // golden backup — it compresses the whole firmware, so it takes a while. Poll
+  // api.cgi?view=sysbackup and show a banner while it runs. Safe to call anytime:
+  // if nothing is running the first poll stops the watcher.
+  var sysbkIv = null;
+  function sysbkBanner(txt) {
+    var b = $('sysbk-banner');
+    if (!b) {
+      b = document.createElement('div');
+      b.id = 'sysbk-banner';
+      b.className = 'upd-banner';
+      b.setAttribute('role', 'status');
+      b.innerHTML = '<div class="upd-banner-txt"><b></b><span></span></div>';
+      var m = document.querySelector('main') || document.body;
+      m.insertBefore(b, m.firstChild);
+    }
+    b.querySelector('b').textContent = t('sysbk_running');
+    b.querySelector('.upd-banner-txt span').textContent = txt || t('sysbk_wait');
+  }
+  function sysbkClear() { var b = $('sysbk-banner'); if (b && b.parentNode) { b.parentNode.removeChild(b); } }
+  function sysbkStop() { if (sysbkIv) { clearInterval(sysbkIv); sysbkIv = null; } }
+  function watchBackup() {
+    if (sysbkIv || DEMO) { return; }
+    function tick() {
+      api('sysbackup').then(function (d) {
+        if (d && d.state === 'running') { sysbkBanner(d.msg || ''); return; }
+        sysbkStop(); sysbkClear();
+        if (d && d.state === 'done') { toast(t('sysbk_done'), 'ok', 6000); }
+        else if (d && d.state === 'error') { toast(d.msg || t('sysbk_error'), 'error', 9000); }
+      }).catch(function () { /* transient; keep polling */ });
+    }
+    tick();
+    sysbkIv = setInterval(tick, 3000);
+  }
+  window.openccaWatchBackup = watchBackup;
+
   /* ---------- Number tween ---------------------------------------------- */
 
   var tweens = {};
@@ -2069,6 +2106,18 @@
       .catch(function () { toast(t('request_failed'), 'error'); });
   }
 
+  function doLanToggle(currentlyOn) {
+    var action = currentlyOn ? 'lan_off' : 'lan_on';
+    toast(currentlyOn ? 'Removing LAN access...' : 'Enabling LAN access...', 'info');
+    fetch(CFG.api, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'action=' + action + '&confirm=YES' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d.ok) { toast(d.message || 'Done', 'ok'); loadAdvStatus(); watchBackup(); }
+        else { toast(d.error || d.message || 'Failed', 'error'); }
+      })
+      .catch(function () { toast(t('request_failed'), 'error'); });
+  }
+
   function initDiag() {
     loadDiag();
     every(loadDiag, 15000);
@@ -2218,6 +2267,11 @@
         var action = btn.getAttribute('data-action');
         doAdvAction(action);
       });
+    });
+
+    var reopenBtn = $('reopen-wizard');
+    if (reopenBtn) reopenBtn.addEventListener('click', function () {
+      if (window.__ocWizard && window.__ocWizard.reopen) { window.__ocWizard.reopen(); }
     });
 
 
@@ -2430,6 +2484,24 @@
         otaBtn.onclick = function () { doOtaToggle(oc.ota_blocked); };
       }
       if (otaWarn) { otaWarn.hidden = oc.ota_blocked; }
+      var lanEl = $('oc-lan'), lanBtn = $('lan-toggle-btn'), lanSt = oc.lan_access;
+      if (lanEl) {
+        if (lanSt === 'on') { lanEl.textContent = t('lan_on'); lanEl.className = 'pill pill-green'; }
+        else if (lanSt === 'off') { lanEl.textContent = t('lan_off'); lanEl.className = 'pill'; }
+        else { lanEl.textContent = t('lan_na'); lanEl.className = 'pill'; }
+      }
+      if (lanBtn) {
+        if (lanSt === 'on') { lanBtn.hidden = false; lanBtn.textContent = t('disable'); lanBtn.className = 'btn btn-sm'; lanBtn.onclick = function () { doLanToggle(true); }; }
+        else if (lanSt === 'off') { lanBtn.hidden = false; lanBtn.textContent = t('enable'); lanBtn.className = 'btn btn-sm accent'; lanBtn.onclick = function () { doLanToggle(false); }; }
+        else { lanBtn.hidden = true; }
+      }
+      var lanUrlRow = $('oc-lan-url-row'), lanUrl = $('oc-lan-url');
+      if (lanUrlRow && lanUrl) {
+        if (lanSt === 'on') {
+          var u = window.location.protocol + '//' + window.location.hostname + '/cgi-bin/lmudui';
+          lanUrl.href = u; lanUrl.textContent = window.location.protocol + '//' + window.location.hostname + '/'; lanUrlRow.hidden = false;
+        } else { lanUrlRow.hidden = true; }
+      }
     });
     api('ecopush').then(function (d) {
       if (!d) return;
@@ -2619,6 +2691,8 @@
       var show = !!(d && d.ok && d.show && d.build);
       var tab = document.querySelector('.tabbar a[href="update.html"]');
       if (tab) { tab.classList.toggle('has-update', show); }
+      var moreTab = document.querySelector('.tabbar .tab-more');
+      if (moreTab) { moreTab.classList.toggle('has-update', show); }
       var m = document.querySelector('main');
       if (!show || !m || document.body.getAttribute('data-page') === 'update') { return; }
       var b = document.createElement('div');
@@ -2641,6 +2715,7 @@
             if (!x || !x.ok) { throw new Error((x && x.message) || ''); }
             if (b.parentNode) { b.parentNode.removeChild(b); }
             if (tab) { tab.classList.remove('has-update'); }
+            if (moreTab) { moreTab.classList.remove('has-update'); }
             toast(t('upd_banner_skipped', d.build), 'ok', 6000);
           })
           .catch(function (e) { skip.disabled = false; toast((e && e.message) || t('gw_not_responding'), 'error'); });
@@ -2722,7 +2797,7 @@
     pick.appendChild(code); pick.appendChild(sel);
     function showCode() { code.textContent = sel.value.toUpperCase(); }
     sel.addEventListener('change', function () { setLang(sel.value); showCode(); });
-    setLang(sel.value); showCode();
+    setLang(sel.value, false); showCode();
   }
 
   function doneLoading() {
@@ -3310,14 +3385,65 @@
       document.body.appendChild(corner);
     }
     api('status').then(function (d) {
-      var v = d && d.device && d.device.firmware;
+      /* Prefer the installed OpenCCA build (e.g. 4.0.8-ct-15); fall back to the
+         Tigo firmware only if an older release doesn't report a build. */
+      var oc = d && d.opencca && d.opencca.build;
+      var fw = d && d.device && d.device.firmware;
+      var v = oc || fw;
       if (!v) { return; }
       setText('brandVer', v);
       setText('ocVerCorner', 'OpenCCA ' + v);
     }).catch(function () { });
   }
 
+  /* ---------- Phone tab bar: main tabs + "More" sheet -------------------- */
+  // Under 960px only the first MAIN_TABS links stay in the bar; the rest move
+  // into a sheet opened by a "More" button. The desktop rail shows them all.
+  var MAIN_TABS = 4;
+  function initMoreMenu() {
+    var bar = document.querySelector('.tabbar');
+    if (!bar || bar.querySelector('.tab-more')) { return; }
+    var links = Array.prototype.slice.call(bar.querySelectorAll('a'));
+    var extra = links.slice(MAIN_TABS);
+    if (!extra.length) { return; }
+    extra.forEach(function (a) { a.classList.add('tab-extra'); });
+    var more = document.createElement('a');
+    more.href = '#'; more.className = 'tab-more';
+    more.setAttribute('role', 'button'); more.setAttribute('aria-haspopup', 'true'); more.setAttribute('aria-expanded', 'false');
+    more.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>' +
+      '<span data-i18n="tab_more">More</span>';
+    if (extra.some(function (a) { return a.getAttribute('aria-current') === 'page'; })) { more.classList.add('is-current'); }
+    bar.appendChild(more);
+
+    var sheet = document.createElement('div');
+    sheet.className = 'tab-sheet'; sheet.hidden = true;
+    sheet.setAttribute('role', 'menu');
+    document.body.appendChild(sheet);
+    function close() {
+      sheet.hidden = true; more.setAttribute('aria-expanded', 'false'); more.classList.remove('open');
+    }
+    function open() {
+      sheet.innerHTML = '';
+      extra.forEach(function (a) {
+        var c = a.cloneNode(true);
+        c.classList.remove('tab-extra'); c.setAttribute('role', 'menuitem');
+        sheet.appendChild(c);
+      });
+      sheet.hidden = false; more.setAttribute('aria-expanded', 'true'); more.classList.add('open');
+      var first = sheet.querySelector('a'); if (first) { first.focus(); }
+    }
+    more.addEventListener('click', function (ev) {
+      ev.preventDefault(); ev.stopPropagation();
+      if (sheet.hidden) { open(); } else { close(); }
+    });
+    document.addEventListener('click', function (ev) { if (!sheet.hidden && !sheet.contains(ev.target)) { close(); } });
+    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !sheet.hidden) { close(); more.focus(); } });
+    window.addEventListener('resize', function () { if (!sheet.hidden && window.innerWidth >= 960) { close(); } });
+  }
+
   function boot() {
+    initMoreMenu();
     initLang();
     showVersion();
     var m = document.querySelector('main');
@@ -3327,6 +3453,7 @@
     var init = { solar: initOverview, panels: initPanels, trend: initTrend, diag: initDiag, adv: initAdv, addons: initAddons, update: initUpdate }[page];
     checkDefaultPw();
     checkUpdateNotice();
+    watchBackup();
     try {
       if (init) { init(); }
     } catch (err) {
