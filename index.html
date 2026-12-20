@@ -1039,7 +1039,7 @@ en: {
 };
 
 /* Page revision: bump on every change to this page (YYYY.MM.DD.N). */
-var PAGE_REV = '2026.12.19.5';
+var PAGE_REV = '2026.12.20.1';
 
 var curLang = 'it';
 
@@ -1239,12 +1239,42 @@ function showDisconnectedView() {
 
 var SVG_BLE = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6.5 6.5a9 9 0 0112.7 0M9.2 9.2a5 5 0 017 0"/><circle cx="12.7" cy="12.7" r="1.2"/></svg>';
 
+// Connect and discover services with a few retries: Chrome/Android Web
+// Bluetooth throws transient errors on the first attempt (GATT status 133,
+// racey service discovery). A short backoff plus a reconnect clears most of
+// them, so a single flaky attempt no longer looks like "device not found".
+function connectAndSetup(dev) {
+  var tries = 0, MAX = 3;
+  function attempt() {
+    tries++;
+    return dev.gatt.connect()
+      .then(function(srv) { server = srv; log(t('log_connected')); return srv.getPrimaryService(SERVICE_UUID); })
+      .then(function(service) { log(t('log_service')); return Promise.all([
+        service.getCharacteristic(W_CHAR_UUID),
+        service.getCharacteristic(RN_CHAR_UUID)
+      ]); })
+      .then(function(chars) { writeChar = chars[0]; notifyChar = chars[1]; log(t('log_channel')); return notifyChar.startNotifications(); })
+      .catch(function(err) {
+        if (tries < MAX) {
+          log('Connect retry ' + tries + '/' + (MAX - 1) + ': ' + ((err && err.message) || err), 'warn');
+          try { if (dev.gatt && dev.gatt.connected) dev.gatt.disconnect(); } catch (e) {}
+          return new Promise(function(r) { setTimeout(r, 400 * tries); }).then(attempt);
+        }
+        throw err;
+      });
+  }
+  return attempt();
+}
+
 // The CCA advertises manufacturer data 69 42 "Tigo" (company id 0x4269, read
 // little-endian) and names itself after its UnitID, which starts with Tigo's
 // MAC prefix 04C05B. Its advertising packet is malformed after the manufacturer
 // field, so the name is not always seen: the manufacturer filter comes first.
 var TIGO_FILTERS = [
-  { manufacturerData: [{ companyIdentifier: 0x4269, dataPrefix: new Uint8Array([0x54, 0x69, 0x67, 0x6f]) }] },
+  // Company id only, without the "Tigo" data prefix: the advertising packet is
+  // often truncated after the manufacturer field, so the stricter prefix/name
+  // filters miss the CCA. Matching the company id alone catches it far more often.
+  { manufacturerData: [{ companyIdentifier: 0x4269 }] },
   { namePrefix: '04C05B' }
 ];
 
@@ -1261,8 +1291,8 @@ function scanForCca(all) {
   btnScan.querySelector('[data-i18n="btn_scan"]').innerHTML = '<span class="spin"></span>' + t('scanning');
 
   navigator.bluetooth.requestDevice(all
-    ? { acceptAllDevices: true, optionalServices: [SERVICE_UUID] }
-    : { filters: TIGO_FILTERS, optionalServices: [SERVICE_UUID] }
+    ? { acceptAllDevices: true, optionalServices: [SERVICE_UUID], optionalManufacturerData: [0x4269] }
+    : { filters: TIGO_FILTERS, optionalServices: [SERVICE_UUID], optionalManufacturerData: [0x4269] }
   ).then(function(dev) {
     device = dev;
     var name = dev.name || dev.id.slice(0, 8);
@@ -1271,22 +1301,7 @@ function scanForCca(all) {
     log(t('log_connecting'));
     var sp = btnScan.querySelector('[data-i18n="btn_scan"]');
     if (sp) sp.innerHTML = '<span class="spin"></span>' + t('connecting');
-    return dev.gatt.connect();
-  }).then(function(srv) {
-    server = srv;
-    log(t('log_connected'));
-    return srv.getPrimaryService(SERVICE_UUID);
-  }).then(function(service) {
-    log(t('log_service'));
-    return Promise.all([
-      service.getCharacteristic(W_CHAR_UUID),
-      service.getCharacteristic(RN_CHAR_UUID)
-    ]);
-  }).then(function(chars) {
-    writeChar = chars[0];
-    notifyChar = chars[1];
-    log(t('log_channel'));
-    return notifyChar.startNotifications();
+    return connectAndSetup(device);
   }).then(function() {
     notifyChar.addEventListener('characteristicvaluechanged', onNotify);
     connected = true;
@@ -1299,8 +1314,11 @@ function scanForCca(all) {
   }).catch(function(err) {
     if (err.name === 'NotFoundError') {
       log(t('log_scan_cancel'), 'warn');
-      btnScanAll.classList.remove('hidden');
-    } else { log('Error: ' + err.message, 'err'); }
+    } else { log('Error: ' + ((err && err.message) || err), 'err'); }
+    // On any failed scan/connect, reveal the "Scan all" (acceptAllDevices)
+    // fallback: it lists every nearby device so the CCA can be picked by hand
+    // even when its advertisement is too malformed for the filters to match.
+    btnScanAll.classList.remove('hidden');
   }).finally(function() {
     var accepted = document.getElementById('discAccept').checked;
     btnScan.disabled = !accepted;
