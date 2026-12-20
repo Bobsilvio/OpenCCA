@@ -1039,7 +1039,7 @@ en: {
 };
 
 /* Page revision: bump on every change to this page (YYYY.MM.DD.N). */
-var PAGE_REV = '2026.12.20.3';
+var PAGE_REV = '2026.12.20.4';
 
 var curLang = 'it';
 
@@ -1593,8 +1593,17 @@ document.getElementById('btnPwdMod').addEventListener('click', function() {
 
 document.getElementById('btnPwdSkip').addEventListener('click', function() {
   if (!connected) return;
-  log(t('log_pwd_keep'), 'info');
-  advanceTo(4);
+  /* "Keep $olar" must actually set it: the overlay never ships a shadow, so a
+     stock CCA still has the Tigo root hash. Without this, SSH with $olar is
+     refused until the user sets a password by hand. */
+  var cmd = "mount -o remount,rw / && echo 'root:$olar' | busybox chpasswd && mount -o remount,ro / && echo PWD_SET_OK";
+  disableActions(); log(t('log_pwd_start'), 'info');
+  sendRawBle('cmd=X;' + cmd + ' #').then(function(result) {
+    var ok = result.indexOf('PWD_SET_OK') >= 0;
+    log(ok ? t('log_pwd_keep') : 'Response: ' + result.slice(0, 100), ok ? 'info' : 'warn');
+    advanceTo(4);
+    enableActions();
+  }).catch(function(err) { log('Error: ' + err.message, 'err'); enableActions(); });
 });
 
 document.getElementById('btnSetWebPwd').addEventListener('click', function() {
@@ -1637,7 +1646,7 @@ function doAction() {
   if (!connected || !currentChoice) return;
   if (currentChoice === 'a') {
     var opt = function(id) { return document.getElementById(id).checked ? '1' : '0'; };
-    var rootpw = document.getElementById('inputPwd').value || '';
+    var rootpw = document.getElementById('inputPwd').value || '$olar';
     var webpw = document.getElementById('inputWebPwd').value || '';
     /* The web password is its own step now, so never force it to $olar here
        (OPT_WEBPWD=0). Pass any custom web password the user set so the install

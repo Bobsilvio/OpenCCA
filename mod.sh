@@ -40,7 +40,7 @@ MAX_SIZE=16777216
 OPT_SSH=${OPT_SSH:-1}         # keep SSH enabled on every boot (image already does)
 OPT_WEBPWD=${OPT_WEBPWD:-1}   # force the web password to the default $olar
 OPT_TELNET=${OPT_TELNET:-0}   # start telnetd on port 2323 on every boot
-ROOTPW=${ROOTPW:-}            # custom root password ('' = image default $olar)
+ROOTPW=${ROOTPW:-}            # root password ('' = leave the current one unchanged; the overlay ships no shadow, so a stock CCA keeps the Tigo hash)
 WEBPW=${WEBPW:-}             # custom web password ('' = default $olar)
 OCCA_PASS=${OCCA_PASS:-}      # token from the installer page
 ALLOW_UNTESTED=${ALLOW_UNTESTED:-0}  # 1 = bypass the 4.0.8-ct firmware check (at your own risk)
