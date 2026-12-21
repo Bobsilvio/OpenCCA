@@ -1574,6 +1574,7 @@ body.inst-lock{overflow:hidden}
 .inst-steps li{display:flex;align-items:center;gap:12px;padding:6px 0;color:var(--muted);font-size:14px;position:relative}
 .inst-steps li .inst-dot{width:22px;height:22px;flex:0 0 22px;border-radius:50%;border:2px solid var(--line);background:var(--bg);display:flex;align-items:center;justify-content:center;transition:border-color .2s,background .2s,box-shadow .2s}
 .inst-steps li:not(:last-child)::after{content:'';position:absolute;left:10px;top:28px;height:calc(100% - 16px);width:2px;background:var(--line)}
+.inst-steps.overlay li[data-step="backup"],.inst-steps.overlay li[data-step="reboot"],.inst-steps.overlay li[data-step="install"]::after{display:none}
 .inst-steps li.done{color:var(--text)}
 .inst-steps li.done .inst-dot{border-color:var(--accent);background:var(--accent)}
 .inst-steps li.done .inst-dot::before{content:'\2713';color:#001b0c;font-size:13px;font-weight:800}

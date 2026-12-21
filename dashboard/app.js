@@ -3093,7 +3093,7 @@
     // under the release list. During the reboot a ping loop reloads the page as
     // soon as the CCA is back online.
     var INST_STEPS = ['download', 'verify', 'backup', 'install', 'reboot'];
-    var instOpen = false, instT0 = 0, instIv = null, pingIv = null, instStepCur = null;
+    var instOpen = false, instTag = null, instPatched = false, instT0 = 0, instIv = null, pingIv = null, instStepCur = null;
     function openInst(build) {
       if (build != null && build !== '') setText('upd-install-build', build);
       var v = $('inst-view'); if (!v) return;
@@ -3101,11 +3101,29 @@
     }
     function closeInst() {
       var v = $('inst-view'); if (v) v.hidden = true;
-      instOpen = false; instStepCur = null;
+      instOpen = false; instStepCur = null; instTag = null; instPatched = false;
+      instOverlay(false);
       instProgress(0, 0);
       document.body.classList.remove('inst-lock');
       if (instIv) { clearInterval(instIv); instIv = null; }
       if (pingIv) { clearInterval(pingIv); pingIv = null; }
+    }
+    // An overlay update has no backup or reboot step: hide those two.
+    function instOverlay(on) {
+      var ol = $('inst-steps'); if (ol) ol.classList.toggle('overlay', on);
+    }
+    // 'patched' is the updater's final state for an overlay. It stays on disk, so
+    // it is shown only to a page that followed the update. Closing the view
+    // reloads the page, because the update replaced the dashboard files.
+    function showPatched() {
+      instPatched = true;
+      instOverlay(true);
+      instStep('done');
+      instMsg(t('upd_patched'));
+      $('upd-install-msg').className = 'inst-msg ok';
+      $('upd-discard').hidden = true;
+      $('upd-done').hidden = false;
+      $('inst-close').hidden = false;
     }
     function instStep(active) {
       if (active !== instStepCur) { instStepCur = active; instT0 = Date.now(); }
@@ -3284,11 +3302,19 @@
           openInst((s.tag || '').replace(/^v/, ''));
           instStep(s.phase === 'downloading' ? 'download' : (s.phase === 'verifying' ? 'verify' : 'install'));
           instWorking(s.message);
+          // Applying cannot be cancelled: only an overlay gets here.
+          if (s.phase === 'applying') { instOverlay(true); $('upd-discard').hidden = true; }
           var dl = s.phase === 'downloading' && s.total > 0;
           instProgress(dl ? s.got : 0, dl ? s.total : 0);
           schedule(dl ? 1000 : 2000); return null;
         }
         instProgress(0, 0);
+        if (s.phase === 'patched' && instOpen) {
+          // Another tag means a previous update: this one never started.
+          if (instTag && s.tag !== instTag) { closeInst(); note('upd-check-msg', t('upd_not_started'), true); }
+          else showPatched();
+          return null;
+        }
         if (s.phase === 'error' && instOpen) { instMsg(s.message, true); $('upd-discard').hidden = false; $('inst-close').hidden = false; }
         return getJSON('?view=install').then(renderInstaller);
       }).catch(function () { if (instOpen && !pingIv) instWorking(t('upd_net_lost')); schedule(5000); }).then(doneLoading);
@@ -3316,6 +3342,7 @@
       if (!b || b.disabled) return;
       if (!confirm(t('upd_confirm_fetch').replace('{0}', b.getAttribute('data-tag')))) return;
       openInst(b.getAttribute('data-tag').replace(/^v/, ''));
+      instTag = b.getAttribute('data-tag');
       instStep('download'); instWorking(t('upd_checking'));
       $('upd-discard').hidden = false; $('inst-close').hidden = true;
       post('action=fetch&tag=' + encodeURIComponent(b.getAttribute('data-tag'))).then(function (d) {
@@ -3363,8 +3390,8 @@
         closeInst(); schedule(800);
       }).catch(netLost);
     });
-    $('inst-close').addEventListener('click', function () { if (inst && inst.phase === 'booted') finishInst(); else closeInst(); });
-    $('upd-done').addEventListener('click', finishInst);
+    $('inst-close').addEventListener('click', function () { if (instPatched) location.reload(); else if (inst && inst.phase === 'booted') finishInst(); else closeInst(); });
+    $('upd-done').addEventListener('click', function () { if (instPatched) location.reload(); else finishInst(); });
 
     refresh();
   }
