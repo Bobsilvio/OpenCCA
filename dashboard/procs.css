@@ -14,10 +14,18 @@
   grid-template-columns: 52px minmax(0, 1fr) 80px 52px 72px 34px;
 }
 .ps-head {
-  padding: 6px 4px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .05em;
+  padding: 0 4px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .05em;
   border-bottom: 1px solid var(--line);
 }
-.ps-head span:nth-child(4), .ps-head span:nth-child(5) { text-align: right; }
+.ps-head button {
+  min-width: 0; padding: 6px 0; border: 0; background: none; cursor: pointer; text-align: left; white-space: nowrap;
+  color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit;
+}
+.ps-head button:hover { color: var(--text); }
+.ps-head button.on { color: var(--accent); }
+.ps-head button.on::after { content: " \25B2"; font-size: 8px; }
+.ps-head button.on.desc::after { content: " \25BC"; }
+.ps-head button:nth-child(4), .ps-head button:nth-child(5) { text-align: right; }
 .ps-row { padding: 7px 4px; border-bottom: 1px solid var(--line); font-size: 13px; cursor: pointer; }
 .ps-row:hover { background: rgba(255,255,255,.03); }
 .ps-row.kt { opacity: .55; }
@@ -39,7 +47,7 @@
 
 @media (max-width: 560px) {
   .ps-head, .ps-row { grid-template-columns: 44px minmax(0, 1fr) 40px 58px 30px; gap: 8px; }
-  .ps-u, .ps-head span:nth-child(3) { display: none; }
+  .ps-u, .ps-head button:nth-child(3) { display: none; }
 }
 
 .ps-det dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0 0 12px; font-size: 13px; }

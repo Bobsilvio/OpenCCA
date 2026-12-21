@@ -42,7 +42,7 @@ do_list() {
     hdr
     awk -F'\t' -v hp="${hp:-0}" -v me="$$" -v par="$PPID" '
         function cln(s) { gsub(/[[:cntrl:]]/, "", s); return s }
-        FILENAME == "/etc/passwd" { split($0, a, ":"); un[a[3]] = a[1]; next }
+        FILENAME == "/etc/passwd" { split($0, a, ":"); if (!(a[3] in un)) un[a[3]] = a[1]; next }  # first name wins: Tigo has root and testfixture on UID 0
         FILENAME == "/proc/stat" { n = split($0, w, " "); if (w[1] == "cpu") { tot = 0; for (i = 2; i <= n; i++) tot += w[i]; idle = w[5] + w[6] } next }
         FILENAME == "/proc/meminfo" { split($0, w, " "); mem[w[1]] = w[2]; next }
         FILENAME == "/proc/uptime" { split($0, w, " "); up = w[1]; next }

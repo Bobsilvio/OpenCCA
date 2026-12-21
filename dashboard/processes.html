@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="style.css?v=e9c1eda1">
   <script src="lang.js?v=358e0e4c"></script>
   <link rel="stylesheet" href="files.css?v=1">
-  <link rel="stylesheet" href="procs.css?v=1">
+  <link rel="stylesheet" href="procs.css?v=8bd812eb">
 </head>
 <body data-page="procs">
 
@@ -50,19 +50,19 @@
         <div class="ps-sum" id="ps-sum"></div>
         <div class="fm-tools">
           <label class="fm-filter"><input type="search" id="ps-filter" data-i18n="fm_filter" placeholder="Filter"></label>
-          <select id="ps-sort" class="fm-select" aria-label="Sort">
-            <option value="cpu" data-i18n="ps_sort_cpu">CPU</option>
-            <option value="rss" data-i18n="ps_sort_mem">Memory</option>
-            <option value="pid" data-i18n="ps_sort_pid">PID</option>
-            <option value="n" data-i18n="ps_sort_name">Name</option>
-          </select>
+          <select id="ps-user" class="fm-select" data-i18n-title="ps_user" aria-label="User"></select>
           <label class="fm-spec"><input type="checkbox" id="ps-kthreads"> <span data-i18n="ps_kthreads">Kernel threads</span></label>
           <span class="fm-spacer"></span>
           <button type="button" class="btn fm-sm" id="ps-pause" data-i18n="ps_pause">Pause</button>
           <button type="button" class="btn fm-sm" id="ps-refresh" data-i18n-title="fm_refresh">&#x21bb;</button>
         </div>
-        <div class="ps-head" aria-hidden="true">
-          <span>PID</span><span data-i18n="ps_proc">Process</span><span data-i18n="ps_user">User</span><span>CPU</span><span data-i18n="ps_mem">Mem</span><span></span>
+        <div class="ps-head" id="ps-head">
+          <button type="button" data-sort="pid">PID</button>
+          <button type="button" data-sort="n" data-i18n="ps_proc">Process</button>
+          <button type="button" data-sort="u" data-i18n="ps_user">User</button>
+          <button type="button" data-sort="cpu">CPU</button>
+          <button type="button" data-sort="rss" data-i18n="ps_mem">Mem</button>
+          <span></span>
         </div>
         <div class="ps-list" id="ps-list"></div>
       </div>
@@ -141,6 +141,6 @@
   </nav>
 
   <script src="app.js?v=6db44591"></script>
-  <script src="procs.js?v=1"></script>
+  <script src="procs.js?v=0b6bc3bc"></script>
 </body>
 </html>

@@ -12,9 +12,8 @@
   var STR = {
     en: {
       ps_title: 'Processes', fm_filter: 'Filter', fm_go_adv: 'Open Advanced', fm_refresh: 'Reload', fm_cancel: 'Cancel',
-      ps_sort_cpu: 'CPU', ps_sort_mem: 'Memory', ps_sort_pid: 'PID', ps_sort_name: 'Name',
       ps_kthreads: 'Kernel threads', ps_pause: 'Pause', ps_resume: 'Resume',
-      ps_proc: 'Process', ps_user: 'User', ps_mem: 'Mem',
+      ps_proc: 'Process', ps_user: 'User', ps_all_users: 'All users', ps_none: 'No matching process', ps_mem: 'Mem',
       ps_cpu: 'CPU', ps_ram: 'Memory', ps_count: 'Processes', ps_uptime: 'Uptime',
       ps_used: '{0} used of {1}',
       ps_noauth: 'The process monitor runs as root, so it works only when the panel is protected by a password. Set one in Advanced → Panel password.',
@@ -35,9 +34,8 @@
     },
     it: {
       ps_title: 'Processi', fm_filter: 'Filtra', fm_go_adv: 'Apri Avanzate', fm_refresh: 'Ricarica', fm_cancel: 'Annulla',
-      ps_sort_cpu: 'CPU', ps_sort_mem: 'Memoria', ps_sort_pid: 'PID', ps_sort_name: 'Nome',
       ps_kthreads: 'Thread del kernel', ps_pause: 'Pausa', ps_resume: 'Riprendi',
-      ps_proc: 'Processo', ps_user: 'Utente', ps_mem: 'Mem',
+      ps_proc: 'Processo', ps_user: 'Utente', ps_all_users: 'Tutti gli utenti', ps_none: 'Nessun processo corrisponde', ps_mem: 'Mem',
       ps_cpu: 'CPU', ps_ram: 'Memoria', ps_count: 'Processi', ps_uptime: 'Acceso da',
       ps_used: '{0} usati su {1}',
       ps_noauth: 'Il monitor processi gira come root, quindi funziona solo se il pannello è protetto da password. Impostala in Avanzate → Password pannello.',
@@ -83,9 +81,10 @@
   }
 
   /* ---------- state ------------------------------------------------------ */
-  var S = { data: null, prev: null, cpu: {}, totalCpu: null, sort: 'cpu', filter: '', kthreads: false, paused: false, timer: null };
+  var S = { data: null, prev: null, cpu: {}, totalCpu: null, sort: 'cpu', desc: true, filter: '', user: '', kthreads: false, paused: false, timer: null };
 
-  function isTigo(p) { return /^\/mnt\/ffs\/(mgmtu|bin)\//.test(p.c) || /^\/(usr\/)?s?bin\/(tigo|mgmtu)/.test(p.c); }
+  // Not anchored: Tigo daemons also run under "/bin/sh /bin/watch.sh <daemon>".
+  function isTigo(p) { return /\/mnt\/ffs\/(mgmtu|bin)\/|\/bin\/watch\.sh( |$)/.test(p.c); }
 
   function fetchList() {
     return fetch(API + '?view=list', { cache: 'no-store', credentials: 'same-origin' })
@@ -128,6 +127,46 @@
   }
   function cpuOf(p) { return S.cpu[p.pid + ':' + p.start]; }
 
+  /* ---------- sorting (click a column header; again to reverse) ---------- */
+  var SORT_KEY = 'opencca.ps.sort';
+  var DESC_FIRST = { pid: false, n: false, u: false, cpu: true, rss: true };
+  function compare(a, b, key) {
+    if (key === 'cpu') { return (cpuOf(a) || 0) - (cpuOf(b) || 0); }
+    if (key === 'n' || key === 'u') { return a[key].localeCompare(b[key], undefined, { sensitivity: 'base', numeric: true }); }
+    return a[key] - b[key];
+  }
+  function sortBy(key) {
+    if (key === S.sort) { S.desc = !S.desc; } else { S.sort = key; S.desc = DESC_FIRST[key]; }
+    try { localStorage.setItem(SORT_KEY, S.sort + (S.desc ? ':desc' : ':asc')); } catch (e) { /* private mode */ }
+    render();
+  }
+  function restoreSort() {
+    try {
+      var v = (localStorage.getItem(SORT_KEY) || '').split(':');
+      if (DESC_FIRST.hasOwnProperty(v[0])) { S.sort = v[0]; S.desc = v[1] === 'desc'; }
+    } catch (e) { /* private mode */ }
+  }
+
+  /* ---------- user filter ------------------------------------------------ */
+  // Rebuilt only when its content changes, so a refresh never closes an open menu.
+  var userSig = null;
+  function renderUsers() {
+    var n = {}, all = 0;
+    S.data.procs.forEach(function (p) {
+      if (p.k && !S.kthreads) { return; }
+      n[p.u] = (n[p.u] || 0) + 1; all++;
+    });
+    if (S.user && !n[S.user]) { n[S.user] = 0; }   // keep the choice if its last process ended
+    var opts = [['', T('ps_all_users') + ' (' + all + ')']];
+    Object.keys(n).sort().forEach(function (u) { opts.push([u, u + ' (' + n[u] + ')']); });
+    var sig = JSON.stringify(opts);
+    if (sig === userSig) { return; }
+    userSig = sig;
+    var sel = $('ps-user'); sel.innerHTML = '';
+    opts.forEach(function (o) { var e = el('option', '', o[1]); e.value = o[0]; sel.appendChild(e); });
+    sel.value = S.user;
+  }
+
   /* ---------- render ----------------------------------------------------- */
   function render() {
     var d = S.data; if (!d) { return; }
@@ -145,19 +184,26 @@
     stat(T('ps_count'), String(d.procs.filter(function (p) { return !p.k; }).length));
     stat(T('ps_uptime'), fmtUp(d.uptime));
 
+    renderUsers();
     var f = S.filter.toLowerCase();
     var list = d.procs.filter(function (p) {
       if (p.k && !S.kthreads) { return false; }
+      if (S.user && p.u !== S.user) { return false; }
       return !f || (p.n + ' ' + p.c + ' ' + p.pid + ' ' + p.u).toLowerCase().indexOf(f) >= 0;
     });
     list.sort(function (a, b) {
-      if (S.sort === 'cpu') { var x = cpuOf(b) || 0, y = cpuOf(a) || 0; if (x !== y) { return x - y; } return b.rss - a.rss; }
-      if (S.sort === 'rss') { return b.rss - a.rss; }
-      if (S.sort === 'n') { return a.n.localeCompare(b.n); }
-      return a.pid - b.pid;
+      var r = compare(a, b, S.sort);
+      if (S.desc) { r = -r; }
+      return r || b.rss - a.rss || a.pid - b.pid;
+    });
+    document.querySelectorAll('#ps-head [data-sort]').forEach(function (h) {
+      var on = h.getAttribute('data-sort') === S.sort;
+      h.classList.toggle('on', on); h.classList.toggle('desc', on && S.desc);
+      h.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
 
     var box = $('ps-list'); box.innerHTML = '';
+    if (!list.length) { box.appendChild(el('div', 'fm-empty', T('ps_none'))); }
     list.forEach(function (p) { box.appendChild(row(p)); });
     box.appendChild(el('div', 'ps-legend', T('ps_states')));
   }
@@ -269,7 +315,11 @@
     $('fm-dlg-form').addEventListener('submit', function (ev) { ev.preventDefault(); });
     dlg.addEventListener('cancel', function (ev) { ev.preventDefault(); closeDlg(null); });
     $('ps-filter').oninput = function () { S.filter = this.value; render(); };
-    $('ps-sort').onchange = function () { S.sort = this.value; render(); };
+    $('ps-user').onchange = function () { S.user = this.value; render(); };
+    restoreSort();
+    document.querySelectorAll('#ps-head [data-sort]').forEach(function (h) {
+      h.onclick = function () { sortBy(h.getAttribute('data-sort')); };
+    });
     $('ps-kthreads').onchange = function () { S.kthreads = this.checked; render(); };
     $('ps-refresh').onclick = function () { load(); };
     $('ps-pause').onclick = function () {
