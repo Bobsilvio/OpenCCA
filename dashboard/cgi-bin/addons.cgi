@@ -19,6 +19,9 @@ json_fail() { printf 'Status: %s\r\n' "$1"; json_header; printf '{"ok":false,"me
 usb_mounted() { grep -q " $USB " /proc/mounts; }
 
 usb_info() {
+    # Mounts the stick if it is not mounted yet, and says why when it cannot.
+    STATE=$(/mnt/ffs/sbin/opencca_usb.sh 2>/dev/null | tr -cd 'a-z')
+    printf '"state":"%s",' "${STATE:-failed}"
     if usb_mounted; then
         TOTAL=$(df "$USB" 2>/dev/null | awk 'NR==2{print $2}')
         AVAIL=$(df "$USB" 2>/dev/null | awk 'NR==2{print $4}')

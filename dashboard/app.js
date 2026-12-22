@@ -2214,6 +2214,13 @@
     });
   }
 
+  // Why a connected stick is not usable, or '' when there is no stick.
+  function usbProblem(state) {
+    if (state === 'ntfs') return t('usb_bad_format', 'NTFS');
+    if (state === 'exfat') return t('usb_bad_format', 'exFAT');
+    return state === 'failed' ? t('usb_unreadable') : '';
+  }
+
   function loadHist() {
     api('histstore').then(function (d) {
       if (!d) return;
@@ -2226,7 +2233,7 @@
       row.hidden = !(d.usb && d.usb_writable);
       tog.checked = !!d.usb_enabled;
       if (!d.usb) {
-        note.textContent = t('hist_no_usb');
+        note.textContent = usbProblem(d.usb_state) || t('hist_no_usb');
       } else if (!d.usb_writable) {
         note.textContent = t('hist_usb_ro');
       } else if (d.usb_enabled) {
@@ -2962,8 +2969,10 @@
         usbDetail.textContent = fmtKB(u.avail_kb) + ' ' + t('free_on') + ' ' + fmtKB(u.total_kb);
       } else {
         if (usbIcon) usbIcon.textContent = '❌';
-        usbLabel.textContent = t('usb_not_found');
+        var problem = usbProblem(u.state);
+        usbLabel.textContent = t(problem ? 'usb_not_usable' : 'usb_not_found');
         usbDetail.textContent = '';
+        $('no-usb').querySelector('p').textContent = problem || t('usb_required');
         $('no-usb').style.display = '';
         $('addons-list').innerHTML = '';
         return;
@@ -3043,6 +3052,8 @@
         });
     }
 
+    // A language change writes the initial texts back: load the page state again.
+    window.OC_onLangChange = loadAddons;
     loadAddons();
   }
 

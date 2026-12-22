@@ -664,6 +664,7 @@ EOF
         fi
         CFGOK=false; [ -s /mnt/config/opencca-daily.txt ] && CFGOK=true
         USBM=false; USBW=false; FREE=0; ARCH=0; LAST=""
+        USBS=$(/mnt/ffs/sbin/opencca_usb.sh 2>/dev/null | tr -cd 'a-z')
         if grep -q " /mnt/usb " /proc/mounts 2>/dev/null; then
             USBM=true
             grep " /mnt/usb " /proc/mounts | grep -q "[ ,]rw[ ,]" && USBW=true
@@ -674,8 +675,8 @@ EOF
             fi
         fi
         EN=false; grep -q '^USB_ARCHIVE=1' /mnt/ffs/etc/opencca-history.conf 2>/dev/null && EN=true
-        printf '{"days":%s,"first":"%s","config_copy":%s,"usb":%s,"usb_writable":%s,"usb_enabled":%s,"usb_free_mb":%s,"usb_archive_mb":%s,"usb_last":"%s"}\n' \
-            "${DAYS:-0}" "$FIRST" "$CFGOK" "$USBM" "$USBW" "$EN" "${FREE:-0}" "${ARCH:-0}" "$LAST"
+        printf '{"days":%s,"first":"%s","config_copy":%s,"usb":%s,"usb_state":"%s","usb_writable":%s,"usb_enabled":%s,"usb_free_mb":%s,"usb_archive_mb":%s,"usb_last":"%s"}\n' \
+            "${DAYS:-0}" "$FIRST" "$CFGOK" "$USBM" "${USBS:-failed}" "$USBW" "$EN" "${FREE:-0}" "${ARCH:-0}" "$LAST"
         ;;
 
     pwcheck)
@@ -976,9 +977,9 @@ case "$action" in
         json_reply '200 OK' true "Topology updated: $COUNT panels found."
         ;;
     reboot)
+        # Started first, because json_reply ends the script.
+        (sleep 3; sync; /sbin/reboot) >/dev/null 2>&1 </dev/null &
         json_reply '200 OK' true 'Rebooting...'
-        sleep 1
-        reboot &
         ;;
     lda_enable)
         mount -o remount,rw /mnt/ffs 2>/dev/null
