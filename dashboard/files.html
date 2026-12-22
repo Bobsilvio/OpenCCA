@@ -12,9 +12,9 @@
   <link rel="manifest" href="manifest.json" crossorigin="use-credentials">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
-  <link rel="stylesheet" href="style.css?v=66a1b10e">
-  <script src="lang.js?v=572bccc5"></script>
-  <link rel="stylesheet" href="files.css?v=beefda59">
+  <link rel="stylesheet" href="style.css?v=51148941">
+  <script src="lang.js?v=58cbab9c"></script>
+  <link rel="stylesheet" href="files.css?v=9a283939">
 </head>
 <body data-page="files">
 
@@ -45,28 +45,28 @@
       </div>
 
       <div id="fm-ui" hidden>
-        <form class="fm-pathbar" id="fm-pathform" autocomplete="off">
-          <button type="button" class="btn fm-sm" id="fm-up" data-i18n-title="fm_up">&#x2191;</button>
-          <input type="text" id="fm-path" spellcheck="false" aria-label="Path">
-          <button type="submit" class="btn fm-sm" data-i18n="fm_go">Go</button>
-          <button type="button" class="btn fm-sm" id="fm-refresh" data-i18n-title="fm_refresh">&#x21bb;</button>
-        </form>
-        <nav class="fm-crumbs" id="fm-crumbs" aria-label="Path"></nav>
+        <div class="fm-pathbar">
+          <button type="button" class="btn fm-sm fm-ib" id="fm-up" data-i18n-title="fm_up"></button>
+          <div class="fm-pathbox">
+            <nav class="fm-crumbs" id="fm-crumbs" aria-label="Path"></nav>
+            <button type="button" class="fm-pathedit" id="fm-pathedit" data-i18n-title="fm_path_edit"></button>
+            <form class="fm-pathform" id="fm-pathform" autocomplete="off" hidden>
+              <input type="text" id="fm-path" spellcheck="false" autocapitalize="off" aria-label="Path">
+              <button type="submit" class="btn fm-sm accent" data-i18n="fm_go">Go</button>
+              <button type="button" class="btn fm-sm" id="fm-pathcancel" data-i18n-title="fm_cancel">&times;</button>
+            </form>
+          </div>
+          <button type="button" class="btn fm-sm fm-ib" id="fm-refresh" data-i18n-title="fm_refresh"></button>
+        </div>
         <div class="fm-quick" id="fm-quick"></div>
-        <div class="fm-info" id="fm-info"></div>
 
         <div class="fm-tools">
-          <button type="button" class="btn fm-sm accent" id="fm-upload-btn" data-i18n="fm_upload">Upload</button>
+          <button type="button" class="btn fm-sm accent" id="fm-upload-btn"><span data-i18n="fm_upload">Upload</span></button>
           <input type="file" id="fm-upload" multiple hidden>
-          <button type="button" class="btn fm-sm" id="fm-mkdir" data-i18n="fm_mkdir">New folder</button>
-          <button type="button" class="btn fm-sm" id="fm-newfile" data-i18n="fm_newfile">New file</button>
+          <button type="button" class="btn fm-sm fm-mini" id="fm-mkdir" data-i18n-title="fm_mkdir"><span data-i18n="fm_mkdir">New folder</span></button>
+          <button type="button" class="btn fm-sm fm-mini" id="fm-newfile" data-i18n-title="fm_newfile"><span data-i18n="fm_newfile">New file</span></button>
           <span class="fm-spacer"></span>
-          <label class="fm-filter"><input type="search" id="fm-filter" data-i18n="fm_filter" placeholder="Filter"></label>
-          <select id="fm-sort" class="fm-select" aria-label="Sort">
-            <option value="name" data-i18n="fm_sort_name">Name</option>
-            <option value="size" data-i18n="fm_sort_size">Size</option>
-            <option value="mt" data-i18n="fm_sort_date">Date</option>
-          </select>
+          <label class="fm-filter"><input type="search" id="fm-filter" data-i18n="fm_filter" placeholder="Filter" aria-label="Filter"></label>
         </div>
 
         <div class="fm-selbar" id="fm-selbar" hidden>
@@ -86,23 +86,24 @@
 
         <div class="fm-progress" id="fm-progress" hidden><div class="fm-bar"><i id="fm-bar"></i></div><span id="fm-progtext"></span></div>
 
-        <div class="fm-list" id="fm-list" role="grid"></div>
+        <div class="fm-table">
+          <div class="fm-head" id="fm-head">
+            <label class="fm-cbl"><input type="checkbox" class="fm-cb" id="fm-all" data-i18n-title="fm_all"></label>
+            <button type="button" data-sort="n" data-i18n="fm_sort_name">Name</button>
+            <button type="button" data-sort="s" data-i18n="fm_sort_size">Size</button>
+            <button type="button" data-sort="m" data-i18n="fm_perms">Permissions</button>
+            <button type="button" data-sort="u" data-i18n="fm_col_owner">Owner</button>
+            <button type="button" data-sort="mt" data-i18n="fm_sort_date">Date</button>
+            <span></span>
+          </div>
+          <div class="fm-list" id="fm-list"></div>
+        </div>
         <div class="fm-drop" id="fm-drop" data-i18n="fm_drop">Drop files to upload here</div>
+        <div class="fm-info" id="fm-info"></div>
       </div>
     </section>
 
   </main>
-
-  <dialog class="fm-dlg" id="fm-dlg">
-    <form method="dialog" id="fm-dlg-form">
-      <h3 id="fm-dlg-title"></h3>
-      <div id="fm-dlg-body"></div>
-      <div class="btn-row fm-dlg-btns">
-        <button type="button" class="btn" value="cancel" id="fm-dlg-cancel" data-i18n="fm_cancel">Cancel</button>
-        <button type="submit" class="btn accent" value="ok" id="fm-dlg-ok">OK</button>
-      </div>
-    </form>
-  </dialog>
 
   <div class="toast" id="toast" role="status"></div>
 
@@ -163,7 +164,7 @@
     </a>
   </nav>
 
-  <script src="app.js?v=315c5c37"></script>
-  <script src="files.js?v=aded0442"></script>
+  <script src="app.js?v=c64cd3fd"></script>
+  <script src="files.js?v=122cd3de"></script>
 </body>
 </html>

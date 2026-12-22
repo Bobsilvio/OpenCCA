@@ -12,7 +12,10 @@ LC_ALL=C; export PATH LC_ALL; umask 077; set -f
 
 AUTH=/mnt/ffs/etc/opencca-auth
 T=/tmp/opencca-ps.$$
-trap 'rm -f "$T".*' EXIT
+# Full names: "set -f" is on, so a "*" here would remove nothing and every
+# request would leave its files in /tmp, which is RAM.
+trap 'rm -f "$T.st" "$T.u" "$T.c"' EXIT
+trap 'exit 1' HUP INT TERM PIPE   # also when the browser goes away half way
 
 hdr() { printf 'Content-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n\r\n'; }
 fail() { printf 'Status: %s\r\n' "$1"; hdr; printf '{"ok":false,"code":"%s","message":"%s"}\n' "$2" "$3"; exit 0; }
@@ -25,43 +28,66 @@ qp() { printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n "s/^$1=//p" | head
 # PID of the panel httpd (port 8080), as S083_OpenCCA finds it.
 panel_pid() { netstat -tlnp 2>/dev/null | awk '$4 ~ /:8080$/ { split($NF, a, "/"); print a[1]; exit }'; }
 
+# Every process between this CGI and init: killing one would cut the panel off.
+is_ancestor() {
+    _a=$$
+    while [ "${_a:-0}" -gt 1 ]; do
+        [ "$_a" = "$1" ] && return 0
+        { IFS= read -r _s < "/proc/$_a/stat"; } 2>/dev/null || return 1
+        set -- "$1" ${_s##*) }
+        _a=$3
+    done
+    return 1
+}
+
 do_list() {
+    # A few commands that read all of /proc at once. One or two per process
+    # would take most of a second of this small CPU at every refresh.
+    # A process may end meanwhile: its reads fail quietly and it is skipped.
+    esc='s/\\/\\\\/g; s/"/\\"/g'
     set +f
-    # One line per process: pid TAB uid TAB comm TAB stat-after-comm TAB cmdline.
-    # A process may end mid-loop: its reads fail quietly and it is skipped.
-    for d in /proc/[0-9]*; do
-        { IFS= read -r s < "$d/stat"; } 2>/dev/null || continue
-        u=
-        { while read -r k v _; do [ "$k" = Uid: ] && { u=$v; break; }; done < "$d/status"; } 2>/dev/null
-        c=${s#*\(}; c=${c%\)*}
-        printf '%s\t%s\t%s\t%s\t' "${d#/proc/}" "$u" "$c" "${s##*) }"
-        tr '\000\n\t' '   ' < "$d/cmdline" 2>/dev/null; echo
-    done | sed 's/\\/\\\\/g; s/"/\\"/g' > "$T.st"
+    cat /proc/[0-9]*/stat 2>/dev/null | sed "$esc" > "$T.st"
+    grep -H '^Uid:' /proc/[0-9]*/status 2>/dev/null > "$T.u"
+    head -v -c 600 /proc/[0-9]*/cmdline 2>/dev/null | tr '\000\t' '  ' | sed "$esc" > "$T.c"
     set -f
-    hp=$(panel_pid)
     hdr
-    awk -F'\t' -v hp="${hp:-0}" -v me="$$" -v par="$PPID" '
+    awk -v ST="$T.st" -v UF="$T.u" -v CF="$T.c" -v me="$$" '
         function cln(s) { gsub(/[[:cntrl:]]/, "", s); return s }
         FILENAME == "/etc/passwd" { split($0, a, ":"); if (!(a[3] in un)) un[a[3]] = a[1]; next }  # first name wins: Tigo has root and testfixture on UID 0
         FILENAME == "/proc/stat" { n = split($0, w, " "); if (w[1] == "cpu") { tot = 0; for (i = 2; i <= n; i++) tot += w[i]; idle = w[5] + w[6] } next }
         FILENAME == "/proc/meminfo" { split($0, w, " "); mem[w[1]] = w[2]; next }
         FILENAME == "/proc/uptime" { split($0, w, " "); up = w[1]; next }
-        {
-            # $4 = state ppid pgrp session tty tpgid flags minflt cminflt majflt cmajflt utime stime cutime cstime prio nice threads itreal start vsize rss ...
-            if (split($4, f, " ") < 22) next
-            pid = $1 + 0; ppid = f[2] + 0; c = $5; sub(/ +$/, "", c)
-            k = 0; if (pid == 2 || ppid == 2 || c == "") k = 1
-            prot = 0; if (pid == 1 || k || pid == hp || pid == me || pid == par) prot = 1
-            name = $2; if ($2 in un) name = un[$2]
-            sep = ""; if (cnt) sep = ","; cnt++
-            printf "%s{\"pid\":%d,\"ppid\":%d,\"u\":\"%s\",\"st\":\"%s\",\"n\":\"%s\",\"c\":\"%s\",\"t\":%.0f,\"th\":%d,\"start\":%.0f,\"vsz\":%.0f,\"rss\":%.0f,\"k\":%d,\"p\":%d}", sep, pid, ppid, cln(name), f[1], cln($3), cln(c), f[12] + f[13], f[18], f[20], f[21] / 1024, f[22] * 4, k, prot
+        FILENAME == UF { split($0, a, "/"); split($0, w, /[ \t]+/); uid[a[3] + 0] = w[2]; next }
+        FILENAME == CF {
+            if ($0 ~ /^==> \/proc\/[0-9]+\/cmdline <==$/) { split($0, a, "/"); cur = a[3] + 0 }
+            else if (cur) cmd[cur] = cmd[cur] $0 " "
+            next
         }
-        BEGIN { printf "{\"ok\":true,\"procs\":[" }
+        FILENAME == ST {
+            # pid (comm) state ppid pgrp session tty tpgid flags minflt cminflt majflt cmajflt utime stime
+            # cutime cstime prio nice threads itreal start vsize rss ...  comm may hold spaces and brackets.
+            i = index($0, "("); if (!match($0, /.*\) /) || !i) next
+            pid = $0 + 0; rest = substr($0, RLENGTH + 1)
+            if (split(rest, f, " ") < 22) next
+            cnt++; P[cnt] = pid; R[cnt] = rest; N[cnt] = substr($0, i + 1, RLENGTH - i - 2); pp[pid] = f[2] + 0
+        }
         END {
+            for (a = me + 0; a > 1 && !(a in anc); a = pp[a]) anc[a] = 1
+            printf "{\"ok\":true,\"procs\":["
+            for (j = 1; j <= cnt; j++) {
+                pid = P[j]; split(R[j], f, " "); ppid = f[2] + 0
+                if (ppid == me + 0) continue   # the commands of this very reading
+                c = cmd[pid]; gsub(/^ +| +$/, "", c)
+                k = int(f[7] / 2097152) % 2    # PF_KTHREAD: a zombie has no command line either
+                prot = 0; if (pid == 1 || k || (pid in anc)) prot = 1
+                name = uid[pid]; if (name in un) name = un[name]
+                printf "%s{\"pid\":%d,\"ppid\":%d,\"u\":\"%s\",\"st\":\"%s\",\"n\":\"%s\",\"c\":\"%s\",\"t\":%.0f,\"th\":%d,\"start\":%.0f,\"vsz\":%.0f,\"rss\":%.0f,\"k\":%d,\"p\":%d}", sep, pid, ppid, cln(name), f[1], cln(N[j]), cln(c), f[12] + f[13], f[18], f[20], f[21] / 1024, f[22] * 4, k, prot
+                sep = ","
+            }
             ma = mem["MemFree:"] + mem["Buffers:"] + mem["Cached:"]
             if ("MemAvailable:" in mem) ma = mem["MemAvailable:"]
-            printf "],\"cpu_total\":%.0f,\"cpu_idle\":%.0f,\"uptime\":%.0f,\"mem_total\":%.0f,\"mem_avail\":%.0f,\"panel_pid\":%d}\n", tot, idle, up, mem["MemTotal:"], ma, hp
-        }' /etc/passwd /proc/stat /proc/meminfo /proc/uptime "$T.st"
+            printf "],\"cpu_total\":%.0f,\"cpu_idle\":%.0f,\"uptime\":%.0f,\"mem_total\":%.0f,\"mem_avail\":%.0f}\n", tot, idle, up, mem["MemTotal:"], ma
+        }' /etc/passwd /proc/stat /proc/meminfo /proc/uptime "$T.u" "$T.c" "$T.st"
     exit 0
 }
 
@@ -73,10 +99,10 @@ do_kill() {
     { IFS= read -r s < "/proc/$pid/stat"; } 2>/dev/null || fail '404 Not Found' gone 'The process has already ended.'
     set -- ${s##*) }
     [ "${20}" = "$start" ] || fail '409 Conflict' gone 'The process has ended (the PID now belongs to another process).'
-    ppid=$2
-    [ "$pid" -gt 2 ] && [ "$ppid" != 2 ] || fail '403 Forbidden' protected 'Kernel threads and init cannot be signalled.'
-    [ -s "/proc/$pid/cmdline" ] || fail '403 Forbidden' protected 'Kernel threads cannot be signalled.'
-    case "$pid" in "$(panel_pid)"|"$$"|"$PPID") fail '403 Forbidden' protected 'This process runs the panel itself.' ;; esac
+    [ "$pid" -gt 2 ] && [ $(( $7 & 2097152 )) = 0 ] || fail '403 Forbidden' protected 'Kernel threads and init cannot be signalled.'
+    [ "$1" != Z ] || fail '409 Conflict' zombie 'The process has already ended and waits for its parent to collect it.'
+    is_ancestor "$pid" && fail '403 Forbidden' protected 'This process runs the panel itself.'
+    case "$pid" in "$(panel_pid)") fail '403 Forbidden' protected 'This process runs the panel itself.' ;; esac
     kill -s "$sig" "$pid" 2>/dev/null || fail '500 Internal Server Error' killfail "kill -$sig $pid failed."
     ok
 }

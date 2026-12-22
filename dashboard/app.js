@@ -10,7 +10,9 @@
 
   var CFG = {
     api: '/cgi-bin/api.cgi',
+    load: '/cgi-bin/load.cgi',
     pollPanels: 10000,         // ms
+    pollLoad: 3000,
     pollChart: 300000,
     pollToday: 60000,
     timeout: 30000,
@@ -65,11 +67,11 @@
 
   /* ---------- API -------------------------------------------------------- */
 
-  function api(view, extra) {
+  function api(view, extra, path) {
     if (DEMO) { return Promise.resolve(demoData(view, extra)); }
     var ctl = window.AbortController ? new AbortController() : null;
     var timer = ctl ? setTimeout(function () { ctl.abort(); }, CFG.timeout) : null;
-    var url = CFG.api + '?view=' + encodeURIComponent(view);
+    var url = (path || CFG.api) + '?view=' + encodeURIComponent(view);
     if (extra) { url += '&' + extra; }
     return fetch(url, {
       cache: 'no-store',
@@ -2017,6 +2019,7 @@
   function demoData(view, extra) {
     if (view === 'series') { return demoSeries(extra); }
     var i, t = Date.now() / 1000;
+    if (view === 'load') { return { t: Math.round(t * 100), i: Math.round(t * 54), mt: 247980, ma: 209684 }; }
     if (view === 'panels') {
       var out = [];
       for (var s = 0; s < 2; s++) {
@@ -3508,6 +3511,61 @@
     every(check, 60000);
   }
 
+  /* ---------- CPU and memory in the top bar ------------------------------ */
+  // Usage is the difference between two readings. The last one is kept in the
+  // browser, so the next page shows a value at once instead of starting over.
+  function initLoad() {
+    var bar = document.querySelector('.topbar'), next = bar && bar.querySelector('.bell');
+    // The Processes page has its own, larger meters.
+    if (!next || document.body.getAttribute('data-page') === 'procs') { return; }
+    var a = document.createElement('a');
+    a.className = 'load'; a.href = 'processes.html'; a.hidden = true;
+    var parts = ['CPU', 'RAM'].map(function (name) {
+      var p = document.createElement('span'), bx = document.createElement('i'), fill = document.createElement('u'), val = document.createElement('b');
+      bx.appendChild(fill); p.appendChild(bx); p.appendChild(document.createTextNode(name + ' ')); p.appendChild(val);
+      a.appendChild(p);
+      return { el: p, fill: fill, val: val, pct: null };
+    });
+    bar.insertBefore(a, next);
+
+    var last = null, fails = 0, busy = false;
+    try { last = JSON.parse(store('load')); } catch (e) { /* unreadable: start over */ }
+
+    function draw() {
+      parts.forEach(function (p) {
+        var v = p.pct === null ? 0 : p.pct;
+        p.val.textContent = p.pct === null ? '…' : v + '%';
+        p.fill.style.transform = 'scaleY(' + v / 100 + ')';
+        p.el.className = v >= 90 ? 'crit' : v >= 70 ? 'high' : '';
+      });
+      a.title = t('load_title');
+      a.setAttribute('aria-label', t('load_title') + ': CPU ' + parts[0].val.textContent + ', RAM ' + parts[1].val.textContent);
+      a.hidden = false;
+    }
+    function check() {
+      if (busy) { return; }                    // a CCA slower than the interval: never pile up
+      busy = true;
+      api('load', '', CFG.load).then(function (d) {
+        if (!(d.t > 0) || !(d.mt > 0)) { throw new Error('bad answer'); }
+        fails = 0; a.classList.remove('is-old');
+        parts[1].pct = Math.round(100 - d.ma * 100 / d.mt);
+        var dt = last ? d.t - last.t : -1;
+        // Nothing to compare with: first reading, the CCA restarted, or the last
+        // one is over a minute old (an average that long is not "now").
+        if (dt < 0 || dt > 6000) { last = null; }
+        if (!last || dt >= 200) {              // under two seconds the figure jumps about
+          if (last) { parts[0].pct = Math.max(0, Math.min(100, Math.round(100 - (d.i - last.i) * 100 / dt))); }
+          last = { t: d.t, i: d.i, cpu: parts[0].pct };
+          store('load', JSON.stringify(last));
+        } else if (parts[0].pct === null && typeof last.cpu === 'number') { parts[0].pct = last.cpu; }
+        draw();
+      }).catch(function () { if (++fails > 1) { a.classList.add('is-old'); } }).then(function () { busy = false; });
+    }
+    check();
+    every(check, CFG.pollLoad);
+    document.addEventListener('opencca:lang', function () { if (!a.hidden) { draw(); } });
+  }
+
   /* ---------- Phone tab bar: main tabs + "More" sheet -------------------- */
   // Under 960px only the first MAIN_TABS links stay in the bar; the rest move
   // into a sheet opened by a "More" button. The desktop rail shows them all.
@@ -3557,6 +3615,7 @@
   function boot() {
     initMoreMenu();
     initBell();
+    initLoad();
     initLang();
     showVersion();
     var m = document.querySelector('main');

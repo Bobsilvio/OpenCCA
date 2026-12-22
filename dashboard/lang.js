@@ -27,6 +27,7 @@
       tab_files: 'Files',
       tab_procs: 'Processes',
       tab_more: 'More',
+      load_title: 'CCA load, open Processes',
       nt_title: 'Notifications',
       nt_all: 'All',
       nt_problems: 'Problems',
@@ -416,6 +417,7 @@
       tab_files: 'File',
       tab_procs: 'Processi',
       tab_more: 'Altro',
+      load_title: 'Carico del CCA, apri Processi',
       nt_title: 'Notifiche',
       nt_all: 'Tutte',
       nt_problems: 'Problemi',
@@ -803,6 +805,7 @@
       tab_files: 'Dateien',
       tab_procs: 'Prozesse',
       tab_more: 'Mehr',
+      load_title: 'Auslastung des CCA, Prozesse öffnen',
       nt_title: 'Benachrichtigungen',
       nt_all: 'Alle',
       nt_problems: 'Probleme',
@@ -1175,6 +1178,7 @@
       tab_files: 'Fichiers',
       tab_procs: 'Processus',
       tab_more: 'Plus',
+      load_title: 'Charge du CCA, ouvrir Processus',
       nt_title: 'Notifications',
       nt_all: 'Toutes',
       nt_problems: 'Problèmes',
@@ -1547,6 +1551,7 @@
       tab_files: 'Archivos',
       tab_procs: 'Procesos',
       tab_more: 'Más',
+      load_title: 'Carga del CCA, abrir Procesos',
       nt_title: 'Notificaciones',
       nt_all: 'Todas',
       nt_problems: 'Problemas',
@@ -1939,5 +1944,6 @@
     var sel = document.getElementById('langSel');
     if (sel) sel.value = code;
     if (window.OC_onLangChange) window.OC_onLangChange();
+    document.dispatchEvent(new Event('opencca:lang'));
   };
 })();

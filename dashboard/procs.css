@@ -7,6 +7,24 @@
 .ps-sl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
 .ps-stat b { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .ps-ss { font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* CPU and memory: how full, green to red */
+.ps-meter { display: block; height: 5px; margin: 4px 0 2px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; }
+.ps-meter i { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width .4s; }
+.ps-meter i.high { background: var(--amber); }
+.ps-meter i.crit { background: var(--warn); }
+
+/* who a process belongs to; the chips filter and explain the row colours */
+.ps-from { display: flex; gap: 6px; margin-bottom: 8px; overflow-x: auto; scrollbar-width: none; }
+.ps-from::-webkit-scrollbar { display: none; }
+.ps-from .chip { flex: none; font-variant-numeric: tabular-nums; }
+.ps-from .chip i { box-shadow: none; }
+.ps-from .chip.on { color: var(--text); background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.3); }
+.ps-from .chip[aria-pressed="false"] { border-style: solid; color: var(--muted); }
+.ps-from .chip[aria-pressed="false"] i { background: var(--c); }
+.ps-from [data-from="tigo"], .ps-row.o-tigo { --c: var(--amber); }
+.ps-from [data-from="ours"], .ps-row.o-ours { --c: var(--accent); }
+.ps-from [data-from="sys"], .ps-row.o-sys { --c: #5f7099; }
+
 @media (max-width: 560px) { .ps-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 .ps-head, .ps-row {
@@ -14,7 +32,7 @@
   grid-template-columns: 52px minmax(0, 1fr) 80px 52px 72px 34px;
 }
 .ps-head {
-  padding: 0 4px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .05em;
+  padding: 0 4px 0 10px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .05em;
   border-bottom: 1px solid var(--line);
 }
 .ps-head button {
@@ -26,7 +44,7 @@
 .ps-head button.on::after { content: " \25B2"; font-size: 8px; }
 .ps-head button.on.desc::after { content: " \25BC"; }
 .ps-head button:nth-child(4), .ps-head button:nth-child(5) { text-align: right; }
-.ps-row { padding: 7px 4px; border-bottom: 1px solid var(--line); font-size: 13px; cursor: pointer; }
+.ps-row { box-shadow: inset 2px 0 0 var(--c); padding: 7px 4px 7px 10px; border-bottom: 1px solid var(--line); font-size: 13px; cursor: pointer; }
 .ps-row:hover { background: rgba(255,255,255,.03); }
 .ps-row.kt { opacity: .55; }
 .ps-row.zombie .ps-n b { color: var(--amber); }
@@ -39,15 +57,19 @@
 .ps-st.st-R { background: rgba(0,230,118,.15); color: var(--accent); }
 .ps-st.st-D, .ps-st.st-T { background: rgba(255,171,64,.15); color: var(--amber); }
 .ps-st.st-Z { background: rgba(255,82,82,.15); color: #ff9b9b; }
-.ps-lock { font-size: 11px; flex: none; opacity: .7; }
+.ps-lock { display: inline-flex; flex: none; color: var(--dim); }
+.ps-lock svg { width: 12px; height: 12px; }
 .ps-u { font: 12px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ps-cpu, .ps-rss { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.ps-cpu i { display: block; height: 3px; margin: 3px 0 0 auto; border-radius: 2px; background: rgba(255,255,255,.28); transition: width .4s; }
+.ps-cpu.hot i { background: var(--sun); }
 .ps-cpu.hot { color: var(--sun); font-weight: 600; }
-.ps-legend { padding: 10px 4px 2px; font-size: 11px; color: var(--dim); }
 
 @media (max-width: 560px) {
-  .ps-head, .ps-row { grid-template-columns: 44px minmax(0, 1fr) 40px 58px 30px; gap: 8px; }
-  .ps-u, .ps-head button:nth-child(3) { display: none; }
+  .ps-head, .ps-row { grid-template-columns: 42px minmax(0, 1fr) 40px 58px; gap: 8px; }
+  .ps-u, .ps-head button:nth-child(3), .ps-head > span, .ps-row .fm-more, .ps-row .fm-tag { display: none; }
+  .ps-row { min-height: 50px; }
+  .ps .fm-select { flex: 1 1 130px; min-width: 0; }
 }
 
 .ps-det dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0 0 12px; font-size: 13px; }

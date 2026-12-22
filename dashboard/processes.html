@@ -12,10 +12,10 @@
   <link rel="manifest" href="manifest.json" crossorigin="use-credentials">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
-  <link rel="stylesheet" href="style.css?v=66a1b10e">
-  <script src="lang.js?v=572bccc5"></script>
-  <link rel="stylesheet" href="files.css?v=beefda59">
-  <link rel="stylesheet" href="procs.css?v=8bd812eb">
+  <link rel="stylesheet" href="style.css?v=51148941">
+  <script src="lang.js?v=58cbab9c"></script>
+  <link rel="stylesheet" href="files.css?v=9a283939">
+  <link rel="stylesheet" href="procs.css?v=2cedfb6d">
 </head>
 <body data-page="procs">
 
@@ -54,7 +54,13 @@
           <label class="fm-spec"><input type="checkbox" id="ps-kthreads"> <span data-i18n="ps_kthreads">Kernel threads</span></label>
           <span class="fm-spacer"></span>
           <button type="button" class="btn fm-sm" id="ps-pause" data-i18n="ps_pause">Pause</button>
-          <button type="button" class="btn fm-sm" id="ps-refresh" data-i18n-title="fm_refresh">&#x21bb;</button>
+          <button type="button" class="btn fm-sm fm-ib" id="ps-refresh" data-i18n-title="fm_refresh"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
+        </div>
+        <div class="ps-from" id="ps-from">
+          <button type="button" class="chip chip-grp" data-from=""><span>All</span></button>
+          <button type="button" class="chip chip-grp" data-from="tigo"><i></i><span>Tigo</span></button>
+          <button type="button" class="chip chip-grp" data-from="ours"><i></i><span>OpenCCA</span></button>
+          <button type="button" class="chip chip-grp" data-from="sys"><i></i><span>System</span></button>
         </div>
         <div class="ps-head" id="ps-head">
           <button type="button" data-sort="pid">PID</button>
@@ -65,6 +71,7 @@
           <span></span>
         </div>
         <div class="ps-list" id="ps-list"></div>
+        <div class="fm-empty" id="ps-none" data-i18n="ps_none" hidden>No matching process</div>
       </div>
     </section>
 
@@ -140,7 +147,7 @@
     </a>
   </nav>
 
-  <script src="app.js?v=315c5c37"></script>
-  <script src="procs.js?v=f39e4be2"></script>
+  <script src="app.js?v=c64cd3fd"></script>
+  <script src="procs.js?v=bd6d3bb7"></script>
 </body>
 </html>

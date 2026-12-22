@@ -32,7 +32,10 @@ CSUM=/mnt/backup/checksums.txt
 FFS=/mnt/ffs
 MAX_READ=262144
 T=/tmp/opencca-fm.$$
-trap 'rm -f "$T".*' EXIT
+# Full names: "set -f" is on, so a "*" here would remove nothing and every
+# request would leave its files in /tmp, which is RAM.
+trap 'rm -f "$T.s" "$T.l"' EXIT
+trap 'exit 1' HUP INT TERM PIPE   # also when the browser goes away half way
 
 hdr() { printf 'Content-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n\r\n'; }
 jesc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr -d '\000-\037'; }
@@ -145,11 +148,12 @@ do_list() {
     [ "$pre" != - ] && [ -f "$CSUM" ] && cs=$CSUM
     esc='s/\\/\\\\/g; s/"/\\"/g'
     set +f
-    stat -c '%F|%a|%A|%U|%G|%s|%Y|%n' -- * .[!.]* ..?* 2>/dev/null | sed "$esc" > "$T.s"
-    for n in * .[!.]* ..?*; do
-        [ -L "$n" ] || continue
-        d=0; [ -d "$n" ] && d=1
-        printf '%s\t%s\t%s\n' "$d" "$n" "$(readlink "$n")"
+    # Two marked lines per entry: R = its data, L = 'name' -> 'link target'.
+    m=$(printf '\001')
+    stat -c "${m}R|%F|%a|%A|%U|%G|%s|%Y|%n
+${m}L|%N" -- * .[!.]* ..?* 2>/dev/null | sed "$esc" > "$T.s"
+    for n in * .[!.]* ..?*; do   # links to folders; builtins only, /usr/bin has 300 links
+        [ -L "$n" ] && [ -d "$n" ] && printf '%s\n' "$n"
     done | sed "$esc" > "$T.l"
     set -f
     hdr
@@ -162,10 +166,12 @@ do_list() {
                 r = substr(k, length(pre) + 1); j = index(r, "/")
                 if (j == 0) pf[r] = 1; else pd[substr(r, 1, j - 1)] = 1 }
             next }
-        FILENAME == LK { split($0, a, "\t"); ld[a[2]] = a[1]; lt[a[2]] = a[3]; next }
-        {
+        FILENAME == LK { ld[$0] = 1; next }
+        /^\001R\|/ { rec = substr($0, 4); next }
+        /^\001L\|/ && rec != "" {
+            link = substr($0, 4); $0 = rec; rec = ""
             n = $8; for (i = 9; i <= NF; i++) n = n "|" $i
-            gsub(/[[:cntrl:]]/, "", n)
+            raw = n; gsub(/[[:cntrl:]]/, "", n)
             if (n == "" || n == "." || n == "..") next
             t = "o"
             if ($1 ~ /^directory/) t = "d"
@@ -177,7 +183,7 @@ do_list() {
             else if ($1 ~ /^socket/) t = "s"
             sep = ""; if (c) sep = ","; c++
             printf "%s{\"n\":\"%s\",\"t\":\"%s\",\"m\":\"%s\",\"p\":\"%s\",\"u\":\"%s\",\"g\":\"%s\",\"s\":%.0f,\"mt\":%.0f", sep, n, t, $2, $3, $4, $5, $6, $7
-            if (t == "l") { x = lt[n]; gsub(/[[:cntrl:]]/, "", x); printf ",\"lt\":\"%s\",\"ld\":%d", x, ld[n] + 0 }
+            if (t == "l") { x = substr(link, length(raw) + 8); x = substr(x, 1, length(x) - 1); gsub(/[[:cntrl:]]/, "", x); printf ",\"lt\":\"%s\",\"ld\":%d", x, ld[raw] + 0 }
             if (pf[n]) printf ",\"k\":1"
             else if (pd[n]) printf ",\"k\":2"
             printf "}"
@@ -276,18 +282,32 @@ dest() {
     guard_write "$DST"
 }
 
+# Refuse when SRC does not fit on the filesystem of folder D (2 MiB stay free on the flash).
+need_space() {
+    need=$(du -sk "$1" 2>/dev/null | cut -f1); need=${need:-0}
+    case "$(realp "$D")" in "$FFS"|"$FFS"/*) need=$(( need + 2048 )) ;; esac
+    [ "$(avail_kb "$D")" -ge "$need" ] || fail '507 Insufficient Storage' nospace "Not enough space in $D."
+}
+
 do_mv() {
     dest
     guard_remove "$S"
+    if [ "$(mntinfo "$(realp "$S")")" != "$(mntinfo "$(readlink -f "$D")")" ]; then
+        # Another filesystem: copy first, delete the original only when the copy is complete.
+        need_space "$S"
+        cp -a "$S" "$DST" 2>/dev/null || { rm -rf "$DST"; fail '500 Internal Server Error' writefail "Move failed, nothing was changed: $S"; }
+        sync
+        rm -rf "$S" 2>/dev/null
+        [ -e "$S" ] || [ -L "$S" ] && fail '500 Internal Server Error' leftover "Copied, but the original could not be deleted: $S"
+        sync; ok
+    fi
     mv "$S" "$DST" 2>/dev/null || fail '500 Internal Server Error' writefail "Move failed: $S"
     sync; ok
 }
 
 do_cp() {
     dest
-    need=$(du -sk "$S" 2>/dev/null | cut -f1); need=${need:-0}
-    case "$(realp "$D")" in "$FFS"|"$FFS"/*) need=$(( need + 2048 )) ;; esac
-    [ "$(avail_kb "$D")" -ge "$need" ] || fail '507 Insufficient Storage' nospace "Not enough space in $D."
+    need_space "$S"
     cp -a "$S" "$DST" 2>/dev/null || { rm -rf "$DST"; fail '500 Internal Server Error' writefail "Copy failed: $S"; }
     sync; ok
 }

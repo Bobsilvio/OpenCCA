@@ -1872,3 +1872,33 @@ body { overflow-x: clip; }
   font-size: 10px; font-weight: 700; line-height: 16px; text-align: center;
 }
 .bell.has-problem b { background: var(--warn); color: #fff; }
+
+/* ---------- CPU and memory in the top bar -------------------------------- */
+.load {
+  position: relative; flex: none;
+  display: inline-flex; align-items: center; gap: 12px;
+  height: 30px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid var(--line); background: rgba(255,255,255,.03);
+  color: var(--muted); font-size: 12px; text-decoration: none; white-space: nowrap;
+  transition: border-color .2s, color .2s, opacity .2s;
+}
+.load[hidden] { display: none; }
+.load:hover { color: var(--text); border-color: var(--line-2); }
+.load:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0,230,118,.14); border-color: rgba(0,230,118,.55); }
+.load span { display: inline-flex; align-items: center; gap: 5px; }
+.load b { min-width: 4ch; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.load i { width: 4px; height: 14px; border-radius: 2px; background: rgba(255,255,255,.12); overflow: hidden; }
+.load u { display: block; height: 100%; background: var(--accent); transform: scaleY(0); transform-origin: bottom; transition: transform .4s; }
+.load .high u { background: var(--amber); }
+.load .crit u { background: var(--warn); }
+.load .high b { color: var(--amber); }
+.load .crit b { color: var(--warn); }
+.load.is-old { opacity: .45; }
+/* no room for figures: two small bars, the size of the bell */
+@media (max-width: 720px) {
+  .load { width: 30px; padding: 0; gap: 4px; justify-content: center; font-size: 0; }
+  .load::before { content: ""; position: absolute; inset: -7px -4px; }
+  .load b { display: none; }
+  .load span { gap: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .load u { transition: none; } }
