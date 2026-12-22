@@ -1092,7 +1092,7 @@ en: {
 };
 
 /* Page revision: bump on every change to this page (YYYY.MM.DD.N). */
-var PAGE_REV = '2026.12.22.2';
+var PAGE_REV = '2026.12.22.3';
 
 var curLang = 'it';
 
@@ -1708,7 +1708,7 @@ document.getElementById('btnWebSkip').addEventListener('click', function() {
 /* Wrap a value in single quotes for the device shell, escaping single quotes. */
 function shQuote(v) { return "'" + String(v).replace(/'/g, "'\\''") + "'"; }
 
-var MOD_GET = 'wget -O /tmp/mod.sh https://raw.githubusercontent.com/Bobsilvio/OpenCCA/main/mod.sh && ';
+var MOD_GET = 'wget --no-check-certificate -O /tmp/mod.sh https://raw.githubusercontent.com/Bobsilvio/OpenCCA/main/mod.sh && ';
 
 /* OpenCCA Test: same script and same signed package, but it only runs from RAM.
    There is no reboot, so the Bluetooth link stays up and we can follow it.
@@ -1719,7 +1719,7 @@ function startTest() {
   disableActions();
   log(t('log_test_start'), 'info');
   showResult('resultAction', t('test_wait'));
-  var dl = 'wget -O /tmp/mod.sh -T 20 https://raw.githubusercontent.com/Bobsilvio/OpenCCA/main/mod.sh';
+  var dl = 'wget --no-check-certificate -O /tmp/mod.sh -T 20 https://raw.githubusercontent.com/Bobsilvio/OpenCCA/main/mod.sh';
   var run = 'OPT_TEST=1 OCCA_PASS=' + shQuote(OVERLAY_TOKEN) + ' sh /tmp/mod.sh';
   var noNet = "printf 'phase=refused\\nmessage=Cannot reach GitHub to download the installer. Does the CCA have internet access?\\nstamp=0\\n' > /tmp/opencca-install/state";
   var cmd = 'cmd=X;mkdir -p /tmp/opencca-install;rm -f /tmp/opencca-install/state;' +

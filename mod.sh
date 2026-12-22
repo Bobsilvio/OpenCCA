@@ -8,7 +8,9 @@
 # reformats the flash. Options chosen on the page are applied after the install.
 # The gateway reboots at the end.
 #
-# BusyBox wget does not validate TLS certificates, so the ECDSA signature on the
+# wget runs with --no-check-certificate: some CCA builds (e.g. 4.0.8-nd) ship a
+# wget that checks TLS but has no CA bundle, so it would refuse GitHub. We never
+# trust TLS here anyway; the ECDSA signature on the
 # release manifest is the only trust anchor. The matching public key is embedded
 # below; a release that does not verify against it is refused. The signed
 # manifest pins the payload sha256, checked again after the package is prepared.
@@ -115,7 +117,7 @@ case "$CURRENT" in
         fi
         ;;
 esac
-wget -q -T 30 -O "$WORK/releases.json" "$API_URL" 2>/dev/null \
+wget --no-check-certificate -q -T 30 -O "$WORK/releases.json" "$API_URL" 2>/dev/null \
     || die 'Cannot reach GitHub; check the CCA internet connection.'
 grep -o '"browser_download_url"[[:space:]]*:[[:space:]]*"[^"]*/manifest\.txt"' "$WORK/releases.json" \
     | sed 's/.*"\([^"]*\)"$/\1/' | sed -n 's#.*/download/\([^/]*\)/manifest\.txt$#\1#p' | head -n 15 > "$WORK/tags"
@@ -132,8 +134,8 @@ log "latest release: $TAG"
 
 # --- 4. Download and verify the manifest ------------------------------------
 state downloading "Downloading manifest for $TAG..."
-wget -q -T 30 -O "$WORK/manifest.txt" "$DL_BASE/$TAG/manifest.txt" 2>/dev/null || die 'Cannot download the manifest.'
-wget -q -T 30 -O "$WORK/manifest.txt.sig" "$DL_BASE/$TAG/manifest.txt.sig" 2>/dev/null || die 'Cannot download the signature.'
+wget --no-check-certificate -q -T 30 -O "$WORK/manifest.txt" "$DL_BASE/$TAG/manifest.txt" 2>/dev/null || die 'Cannot download the manifest.'
+wget --no-check-certificate -q -T 30 -O "$WORK/manifest.txt.sig" "$DL_BASE/$TAG/manifest.txt.sig" 2>/dev/null || die 'Cannot download the signature.'
 [ "$(stat -c %s "$WORK/manifest.txt")" -le 4096 ] || die 'Manifest too large.'
 openssl dgst -sha256 -verify "$PUBKEY" -signature "$WORK/manifest.txt.sig" "$WORK/manifest.txt" 2>/dev/null \
     | grep -qx 'Verified OK' || die 'Manifest signature is INVALID: release rejected.'
@@ -176,7 +178,7 @@ free=$(df -k /mnt/ffs | awk 'END{print $4}')
 
 # --- 5. Download the package, verify and prepare it -------------------------
 state downloading "Downloading $M_ENC ($((M_ENC_SIZE/1024)) KiB)..."
-wget -q -T 120 -O "$WORK/payload.enc" "$DL_BASE/$TAG/$M_ENC" 2>/dev/null || die 'Package download failed.'
+wget --no-check-certificate -q -T 120 -O "$WORK/payload.enc" "$DL_BASE/$TAG/$M_ENC" 2>/dev/null || die 'Package download failed.'
 [ "$(stat -c %s "$WORK/payload.enc")" = "$M_ENC_SIZE" ] || die 'Package size differs from the manifest.'
 state verifying 'Verifying the package...'
 [ "$(sha256sum "$WORK/payload.enc" | awk '{print $1}')" = "$M_ENC_SHA" ] \
