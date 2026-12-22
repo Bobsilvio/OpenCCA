@@ -5,9 +5,6 @@
   var LANGS = {
     en: {
       upd_manual_warn: 'This file is not signature-checked: upload only packages you made yourself.',
-      pw_default_both: 'Root (SSH) and web passwords are still the default $olar. Change them in Options.',
-      pw_default_root: 'The root (SSH) password is still the default $olar. Change it in Options.',
-      pw_default_web: 'The web password (port 80) is still the default $olar. Change it in Options.',
       panel_password: 'Panel password',
       panel_pw_note: 'Protects this panel (port 8080) with a username and password. If you forget it, remove it over SSH: rm /mnt/ffs/etc/opencca-auth',
       username: 'Username',
@@ -410,9 +407,6 @@
 
     it: {
       upd_manual_warn: 'Questo file non è verificato con la firma: carica solo pacchetti preparati da te.',
-      pw_default_both: 'Le password root (SSH) e web usano ancora quella di default $olar. Cambiale in Opzioni.',
-      pw_default_root: 'La password root (SSH) è ancora quella di default $olar. Cambiala in Opzioni.',
-      pw_default_web: 'La password web (porta 80) è ancora quella di default $olar. Cambiala in Opzioni.',
       panel_password: 'Password pannello',
       panel_pw_note: 'Protegge questo pannello (porta 8080) con nome utente e password. Se la dimentichi, rimuovila via SSH: rm /mnt/ffs/etc/opencca-auth',
       username: 'Nome utente',
@@ -813,9 +807,6 @@
 
     de: {
       upd_manual_warn: 'Diese Datei wird nicht per Signatur geprüft: lade nur selbst erstellte Pakete hoch.',
-      pw_default_both: 'Root- (SSH) und Web-Passwort sind noch der Standard $olar. Ändere sie unter Optionen.',
-      pw_default_root: 'Das Root-Passwort (SSH) ist noch der Standard $olar. Ändere es unter Optionen.',
-      pw_default_web: 'Das Web-Passwort (Port 80) ist noch der Standard $olar. Ändere es unter Optionen.',
       panel_password: 'Panel-Passwort',
       panel_pw_note: 'Schützt dieses Panel (Port 8080) mit Benutzername und Passwort. Vergessen? Per SSH entfernen: rm /mnt/ffs/etc/opencca-auth',
       username: 'Benutzername',
@@ -1201,9 +1192,6 @@
 
     fr: {
       upd_manual_warn: 'Ce fichier n’est pas vérifié par signature : n’envoyez que des paquets préparés par vous.',
-      pw_default_both: 'Les mots de passe root (SSH) et web sont encore $olar par défaut. Changez-les dans Options.',
-      pw_default_root: 'Le mot de passe root (SSH) est encore $olar par défaut. Changez-le dans Options.',
-      pw_default_web: 'Le mot de passe web (port 80) est encore $olar par défaut. Changez-le dans Options.',
       panel_password: 'Mot de passe du panneau',
       panel_pw_note: 'Protège ce panneau (port 8080) par un nom d’utilisateur et un mot de passe. En cas d’oubli, supprimez-le via SSH : rm /mnt/ffs/etc/opencca-auth',
       username: 'Nom d’utilisateur',
@@ -1589,9 +1577,6 @@
 
     es: {
       upd_manual_warn: 'Este archivo no se verifica con firma: sube solo paquetes preparados por ti.',
-      pw_default_both: 'Las contraseñas root (SSH) y web siguen siendo $olar por defecto. Cámbialas en Opciones.',
-      pw_default_root: 'La contraseña root (SSH) sigue siendo $olar por defecto. Cámbiala en Opciones.',
-      pw_default_web: 'La contraseña web (puerto 80) sigue siendo $olar por defecto. Cámbiala en Opciones.',
       panel_password: 'Contraseña del panel',
       panel_pw_note: 'Protege este panel (puerto 8080) con usuario y contraseña. Si la olvidas, elimínala por SSH: rm /mnt/ffs/etc/opencca-auth',
       username: 'Usuario',

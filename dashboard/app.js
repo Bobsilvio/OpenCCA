@@ -2719,25 +2719,6 @@
     }
   }
 
-  // Warn on every page while root or web still use the public default password.
-  function checkDefaultPw() {
-    if (DEMO) { return; }
-    api('pwcheck').then(function (d) {
-      var old = $('pw-default-banner');
-      if (old) { old.parentNode.removeChild(old); }
-      if (!d || !(d.default_root || d.default_web)) { return; }
-      var m = document.querySelector('main');
-      if (!m) { return; }
-      var b = document.createElement('a');
-      b.id = 'pw-default-banner';
-      b.className = 'pw-banner';
-      b.href = 'advanced.html';
-      b.setAttribute('role', 'alert');
-      b.textContent = t(d.default_root && d.default_web ? 'pw_default_both' : d.default_root ? 'pw_default_root' : 'pw_default_web');
-      m.insertBefore(b, m.firstChild);
-    }).catch(function () {});
-  }
-
   // New signed release found by the daily check on the CCA: a banner on every
   // page (except Update, which lists it) with Update and Ignore, plus a dot on
   // the Update tab. Ignore skips only that version; the next one shows again.
@@ -2820,7 +2801,6 @@
             setTimeout(function () { location.reload(); }, 1500);
           }
           loadAdvStatus();
-          if (action === 'root' || action === 'web' || action === 'all') { checkDefaultPw(); }
         } else {
           toast(d.message || d.error || t('failed'), 'error');
         }
@@ -3794,7 +3774,7 @@
     var page = document.body.getAttribute('data-page');
     initCollapse(page || 'page');
     var init = { solar: initOverview, panels: initPanels, trend: initTrend, diag: initDiag, adv: initAdv, addons: initAddons, update: initUpdate }[page];
-    if (!TEST) { checkDefaultPw(); checkUpdateNotice(); watchBackup(); }
+    if (!TEST) { checkUpdateNotice(); watchBackup(); }
     tickLive();
     try {
       if (init) { init(); }
