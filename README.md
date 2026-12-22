@@ -4,6 +4,8 @@
 
 <div align="center">
   <img src="docs/based-on.svg?v=2" alt="Original Tigo firmware 4.0.0–4.0.8 — nothing removed, features added" width="560">
+  <br>
+  <img src="docs/runs-on.svg?v=1" alt="Runs on Tigo CCA2 (i.MX6) and TigoBCC (OpenCCA Test)" width="440">
 </div>
 
 <p align="center">
@@ -84,7 +86,9 @@ key on your CCA is left untouched.
 
 A few basics that avoid most mistakes.
 
-- **Hardware:** NXP i.MX6 (ARM), Linux, BusyBox. Model `CCA2_iMX6`.
+- **Hardware:** NXP i.MX6 (ARM), Linux, BusyBox. Model `CCA2_iMX6`. OpenCCA adds only shell/CGI
+  scripts — no compiled binaries — so it is not tied to the CPU: it also runs on the older
+  **TigoBCC** (`GESBC_9G20`, Atmel AT91SAM9G20, ARMv5), for now through **OpenCCA Test** only.
 - **Firmware image:** a `.img` is the full contents of the application layer (`/mnt/ffs`). It never
   touches the bootloader, kernel or base system.
 - **Nightly integrity check:** every night the CCA compares the installed files with a stored
@@ -229,7 +233,8 @@ Read this before exposing anything.
 
 ## Known limitations
 
-- Runs on a **CCA2** with base firmware **4.0.0 – 4.0.8** (verified on 4.0.0, 4.0.1 and 4.0.8; the bases in between are bracketed by those).
+- Runs on a **CCA2** (i.MX6) with base firmware **4.0.0 – 4.0.8** (verified on 4.0.0, 4.0.1 and 4.0.8; the bases in between are bracketed by those).
+- The older **TigoBCC** (`GESBC_9G20`, ARMv5) can run **OpenCCA Test** from RAM; a full install on it is not enabled yet.
 - Ports 80, 8080 and 8088 are plain HTTP; the manual dashboard upload and the recovery page have no
   signature check (use them on a trusted network only).
 - Add-on downloads are not signed yet.
