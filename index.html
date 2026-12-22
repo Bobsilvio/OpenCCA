@@ -1092,7 +1092,7 @@ en: {
 };
 
 /* Page revision: bump on every change to this page (YYYY.MM.DD.N). */
-var PAGE_REV = '2026.12.22.1';
+var PAGE_REV = '2026.12.22.2';
 
 var curLang = 'it';
 
@@ -1711,12 +1711,20 @@ function shQuote(v) { return "'" + String(v).replace(/'/g, "'\\''") + "'"; }
 var MOD_GET = 'wget -O /tmp/mod.sh https://raw.githubusercontent.com/Bobsilvio/OpenCCA/main/mod.sh && ';
 
 /* OpenCCA Test: same script and same signed package, but it only runs from RAM.
-   There is no reboot, so the Bluetooth link stays up and we can follow it. */
+   There is no reboot, so the Bluetooth link stays up and we can follow it.
+   The whole download+run goes to the background and the command returns at once,
+   so a slow or missing internet link on the CCA no longer hits the 15 s BLE
+   timeout: if GitHub can't be reached, the CCA writes a clear state instead. */
 function startTest() {
   disableActions();
   log(t('log_test_start'), 'info');
   showResult('resultAction', t('test_wait'));
-  sendRawBle('cmd=X;' + MOD_GET + 'OPT_TEST=1 OCCA_PASS=' + shQuote(OVERLAY_TOKEN) + ' sh /tmp/mod.sh #').then(function(r) {
+  var dl = 'wget -O /tmp/mod.sh -T 20 https://raw.githubusercontent.com/Bobsilvio/OpenCCA/main/mod.sh';
+  var run = 'OPT_TEST=1 OCCA_PASS=' + shQuote(OVERLAY_TOKEN) + ' sh /tmp/mod.sh';
+  var noNet = "printf 'phase=refused\\nmessage=Cannot reach GitHub to download the installer. Does the CCA have internet access?\\nstamp=0\\n' > /tmp/opencca-install/state";
+  var cmd = 'cmd=X;mkdir -p /tmp/opencca-install;rm -f /tmp/opencca-install/state;' +
+            '(if ' + dl + ' 2>/dev/null; then ' + run + '; else ' + noNet + '; fi) >/dev/null 2>&1 & echo started #';
+  sendRawBle(cmd).then(function(r) {
     if ((r || '').indexOf('started') < 0) throw new Error((r || '').slice(0, 200));
     return followTest(0);
   }).then(function() {
