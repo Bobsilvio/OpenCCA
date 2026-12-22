@@ -17,7 +17,12 @@ TEST=${OPENCCA_TEST:-}
 OC_ETC=${TEST:-$FFS}/etc
 
 fail() {
-    printf 'Status: 500 Internal Server Error\r\nContent-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\n\r\n%s\n' "$1"
+    # As a CGI, answer with HTTP headers; from a shell, just print the reason.
+    if [ -n "${REQUEST_METHOD:-}" ]; then
+        printf 'Status: 500 Internal Server Error\r\nContent-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\n\r\n%s\n' "$1"
+    else
+        printf 'report error: %s\n' "$1" >&2
+    fi
     exit 0
 }
 
@@ -212,5 +217,10 @@ report > "$WORK/raw" 2>/dev/null
 # Never send the raw text: if masking fails, there is no report.
 mask < "$WORK/raw" > "$WORK/out" 2>/dev/null && grep -q '^== End ==$' "$WORK/out" || fail 'The report could not be prepared.'
 
-printf 'Content-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n\r\n'
+# As a CGI (dashboard "Create file"), send the HTTP headers. Run straight from a
+# root shell (wget this script, then `sh report.cgi`) it prints only the report,
+# ready to copy and paste into a GitHub issue when the dashboard isn't up yet.
+if [ -n "${REQUEST_METHOD:-}" ]; then
+    printf 'Content-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n\r\n'
+fi
 cat "$WORK/out"
