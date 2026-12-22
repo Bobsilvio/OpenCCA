@@ -14,6 +14,17 @@ set -f
 RECOVERY_DEFAULTS=/mnt/ffs/mgmtu/res/recovery-defaults.conf
 RECOVERY_APPLY=/mnt/ffs/sbin/cca_recovery_apply.sh
 
+# OpenCCA Test (opencca_test.sh) runs this script from RAM, on a CCA where OpenCCA
+# is not installed: our own files are in its folder, and nothing can be changed.
+OC_ETC=/mnt/ffs/etc
+OC_DATA=/mnt/ffs/data/opencca
+TEST=false
+if [ -n "${OPENCCA_TEST:-}" ]; then
+    OC_ETC=$OPENCCA_TEST/etc
+    OC_DATA=$OPENCCA_TEST/data
+    TEST=true
+fi
+
 default_hash() {
     awk -F: -v k="$1" '$1 == k { print $2; exit }' "$RECOVERY_DEFAULTS" 2>/dev/null
 }
@@ -59,6 +70,41 @@ backup_refresh_async() {
     backup_run_async refresh
 }
 
+# Where the CCA stores the readings of the external meters and of the battery.
+# They exist only with something on the RS485 port or with the Tigo CCA Bridge for
+# Home Assistant, and the folder name ends with a code that Tigo gives to each
+# meter, so it is read from modbus.ini. Sets HOME_DIR, GRID_DIR and INV_DIR.
+#
+# What a meter measures is not written anywhere. The bridge uses address 1 for the
+# grid and 2 for the house; a meter wired by hand could be on either side, so it is
+# left out rather than shown under the wrong name.
+MODBUS_INI=/mnt/ffs/mgmtu/conf/modbus.ini
+find_meters() {
+    HOME_DIR= GRID_DIR= INV_DIR=
+    while read -r _role _dir; do
+        case "$_role" in home) HOME_DIR=$_dir ;; grid) GRID_DIR=$_dir ;; inv) INV_DIR=$_dir ;; esac
+    done <<EOF
+$(awk '
+    function flush() {
+        if (path ~ /^\/mnt\/ffs\/data\/modbus\/[A-Za-z0-9_.-]+$/) {
+            if (vars ~ /^Tigo/) role = "inv"
+            else if (bridge && vars ~ /^EastronSDM630/) role = slave == 1 ? "grid" : slave == 2 ? "home" : ""
+            else role = ""
+            if (role != "" && !(role in seen)) { seen[role] = 1; print role, path }
+        }
+        path = vars = slave = ""
+    }
+    { sub(/\r$/, "") }
+    /^#.*Tigo CCA Bridge/ { bridge = 1 }
+    /^\[/ { flush() }
+    /^DataPath=/ { path = substr($0, 10) }
+    /^Variables=/ { vars = substr($0, 11) }
+    /^SlaveID=/ { slave = substr($0, 9) + 0 }
+    END { flush() }' "$MODBUS_INI" 2>/dev/null)
+EOF
+    [ -n "$INV_DIR" ] || INV_DIR=/mnt/ffs/data/modbus/TigoEI
+}
+
 json_ok() {
     printf 'Content-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\n\r\n'
 }
@@ -66,7 +112,7 @@ json_ok() {
 # Results of dashboard actions go to the notification log too. LOG_ACTION is set
 # once a request has been accepted as a real action.
 EVENT=/mnt/ffs/sbin/opencca_event.sh
-EVLOG=/mnt/ffs/data/opencca/events.log
+EVLOG=$OC_DATA/events.log
 LOG_ACTION=
 json_reply() {
     if [ -n "$LOG_ACTION" ] && [ -x "$EVENT" ]; then
@@ -99,7 +145,7 @@ GET)
             _ls=$(sh /mnt/ffs/sbin/opencca_lan_snat.sh status 2>/dev/null | sed -n 's/^snat=\([a-z]*\).*/\1/p')
             [ -n "$_ls" ] && LAN_ACCESS="$_ls"
         fi
-        SETUP_DONE="false"; [ -f /mnt/ffs/etc/opencca-setup-done ] && SETUP_DONE="true"
+        SETUP_DONE="false"; { $TEST || [ -f /mnt/ffs/etc/opencca-setup-done ]; } && SETUP_DONE="true"
         TELNET_BOOT="false"
         grep -q '@reboot.*telnetd' /mnt/ffs/etc/crontabs/root 2>/dev/null && TELNET_BOOT="true"
         printf '{"opencca":{"setup_done":%s,"ota_blocked":%s,"lan_access":"%s"},"services":{"telnet":{"boot":%s}}}\n' \
@@ -148,11 +194,11 @@ GET)
         FW=$(cat /mnt/ffs/mgmtu/res/version 2>/dev/null | sed -n 's/^export TIGO_BUILD=//p' | head -1 | tr -cd 'A-Za-z0-9._-')
         # Firmware gate: is this build one OpenCCA is verified on? (etc/opencca-supported, prefix match)
         FW_SUPPORTED=false
-        if [ -f /mnt/ffs/etc/opencca-supported ]; then
+        if [ -f "$OC_ETC/opencca-supported" ]; then
             while IFS= read -r _pref; do
                 [ -n "$_pref" ] || continue
                 case "$FW" in "$_pref"*) FW_SUPPORTED=true; break;; esac
-            done < /mnt/ffs/etc/opencca-supported
+            done < "$OC_ETC/opencca-supported"
         else
             case "$FW" in 4.0.[0-8]-ct*|4.0.[0-8]) FW_SUPPORTED=true;; esac
         fi
@@ -206,10 +252,10 @@ GET)
             _ls=$(sh /mnt/ffs/sbin/opencca_lan_snat.sh status 2>/dev/null | sed -n 's/^snat=\([a-z]*\).*/\1/p')
             [ -n "$_ls" ] && LAN_ACCESS="$_ls"
         fi
-        SETUP_DONE="false"; [ -f /mnt/ffs/etc/opencca-setup-done ] && SETUP_DONE="true"
+        SETUP_DONE="false"; { $TEST || [ -f /mnt/ffs/etc/opencca-setup-done ]; } && SETUP_DONE="true"
 
         # Installed OpenCCA build (e.g. 4.0.8-ct-15), distinct from the Tigo firmware.
-        OCCA_BUILD=$(sed -n 's/^opencca_build=//p' /mnt/ffs/etc/opencca-version 2>/dev/null | head -n 1)
+        OCCA_BUILD=$(sed -n 's/^opencca_build=//p' "$OC_ETC/opencca-version" 2>/dev/null | head -n 1)
 
         SSH_BOOT="false"
         grep -q 'START_SSH=y' /mnt/ffs/etc/system.conf 2>/dev/null && SSH_BOOT="true"
@@ -251,8 +297,8 @@ EOF
             # Last minute each panel produced (Pin >= 5 W), from the per-minute
             # history. Lets the dashboard tell a panel that died days ago from
             # ones that are only asleep for the night. Cached for 5 minutes.
-            SEEN="/mnt/ffs/data/opencca/last_seen.cache"
-            mkdir -p /mnt/ffs/data/opencca 2>/dev/null
+            SEEN="$OC_DATA/last_seen.cache"
+            mkdir -p "$OC_DATA" 2>/dev/null
             SAGE=999
             [ -f "$SEEN" ] && SAGE=$(( $(date +%s) - $(date -r "$SEEN" +%s 2>/dev/null || echo 0) ))
             if [ "$SAGE" -ge 300 ]; then
@@ -335,9 +381,9 @@ EOF
         ;;
 
     chart)
-        CACHE="/mnt/ffs/data/opencca/daily_wh.cache"
+        CACHE="$OC_DATA/daily_wh.cache"
         STALE=300
-        mkdir -p /mnt/ffs/data/opencca 2>/dev/null
+        mkdir -p "$OC_DATA" 2>/dev/null
         REGEN=1
         if [ -f "$CACHE" ]; then
             AGE=$(( $(date +%s) - $(date -r "$CACHE" +%s 2>/dev/null || echo 0) ))
@@ -348,7 +394,7 @@ EOF
             # Per-minute history (about three weeks at most) merged with the
             # per-day file kept by sbin/opencca_history.sh, which survives the
             # datacleaner and a wipe of /mnt/ffs. Per day the larger value wins.
-            DAILYF=/mnt/ffs/data/opencca/daily_panels.txt
+            DAILYF=$OC_DATA/daily_panels.txt
             [ -f "$DAILYF" ] || DAILYF=/dev/null
             awk -F',' -v DF="$DAILYF" '
                 FILENAME==DF{if(split($0,a," ")==3)sv[a[1]]+=a[3];next}
@@ -486,28 +532,36 @@ EOF
         ;;
 
     meter)
-        MDIR="/mnt/ffs/data/modbus/EastronSDM630_Ma4f4d6fb"
+        # Home consumption (TotalSysPowW and phases) and, from its own meter, the
+        # grid: GridW, negative when the house buys (same sign as the inverter).
+        find_meters
         set +f
-        MLATEST=$(ls "$MDIR"/MODBUS.*.csv 2>/dev/null | tail -1)
+        MHOME= MGRID=
+        [ -n "$HOME_DIR" ] && MHOME=$(ls "$HOME_DIR"/MODBUS.*.csv 2>/dev/null | tail -1)
+        [ -n "$GRID_DIR" ] && MGRID=$(ls "$GRID_DIR"/MODBUS.*.csv 2>/dev/null | tail -1)
         set -f
-        if [ -z "$MLATEST" ]; then
+        if [ -z "$MHOME$MGRID" ]; then
             printf '{"error":"no meter data"}\n'
         else
-            { head -1 "$MLATEST"; tail -1 "$MLATEST"; } | awk -F',' '
-            NR==1{for(i=1;i<=NF;i++)h[$i]=i;next}
-            {for(i=1;i<=NF;i++)L[i]=$i}
-            END{
-                ts=L[1];gsub(/\//,"-",ts);sub(/\.[0-9]*$/,"",ts)
-                printf "{\"timestamp\":\"%s\"",ts
+            for _m in "home $MHOME" "grid $MGRID"; do
+                [ -n "${_m#* }" ] || continue
+                echo "K,${_m%% *}"; { head -1 "${_m#* }"; tail -1 "${_m#* }"; } | tr -d '\r'
+            done | awk -F',' '
+            $1=="K"{kind=$2;hdr=1;next}
+            hdr{split("",h);for(i=1;i<=NF;i++)h[$i]=i;hdr=0;next}
+            {
+                if(ts==""){ts=$1;gsub(/\//,"-",ts);sub(/\.[0-9]*$/,"",ts)}
+                if(kind=="grid"){if("TotalSysPowW" in h)o=o sprintf(",\"GridW\":%s",$(h["TotalSysPowW"])+0);next}
                 n=split("TotalSysPowW Phase1PowW Phase2PowW Phase3PowW Phase1ToN Phase2ToN Phase3ToN Phase1Curr Phase2Curr Phase3Curr Frequency ImportKWh ExportKWh TotalSysPowFact TotalSysVA NeutralCurr",fa," ")
-                for(j=1;j<=n;j++){f=fa[j];if(f in h)printf ",\"%s\":%s",f,L[h[f]]+0}
-                printf "}\n"
-            }'
+                for(j=1;j<=n;j++){f=fa[j];if(f in h)o=o sprintf(",\"%s\":%s",f,$(h[f])+0)}
+            }
+            END{printf "{\"timestamp\":\"%s\"%s}\n",ts,o}'
         fi
         ;;
 
     system)
-        SDIR="/mnt/ffs/data/modbus/TigoEI"
+        find_meters
+        SDIR=$INV_DIR
         set +f
         SLATEST=$(ls "$SDIR"/MODBUS.*.csv 2>/dev/null | tail -1)
         set -f
@@ -574,6 +628,7 @@ EOF
             }'
 
         if [ "$SRC" = sys ]; then
+            find_meters
             {
                 printf '{"date":"%s"' "$DATE"
                 series_rows "/mnt/ffs/data/daqs_avg/*.csv" "$D" | awk -F',' "$AWK_LIB"'
@@ -582,12 +637,17 @@ EOF
                     { m = minute($1); t = 0; for (j = 1; j <= n; j++) { v = $(p[j]) + 0; if (v > 0) t += v }
                       A[m] = t; N[m] = 1 }
                     END { out("pv", A, N, 1) }'
-                series_rows "/mnt/ffs/data/modbus/EastronSDM630_Ma4f4d6fb/MODBUS.*.csv" "$D" | awk -F',' "$AWK_LIB"'
+                [ -n "$HOME_DIR" ] && series_rows "$HOME_DIR/MODBUS.*.csv" "$D" | awk -F',' "$AWK_LIB"'
                     { sub(/\r$/, "") }
                     $1 == "H" { c = 0; for (i = 2; i <= NF; i++) if ($i == "TotalSysPowW") c = i - 1; next }
                     c && isnum($c) { m = minute($1); A[m] += $c; N[m]++ }
                     END { out("home", A, N, 1) }'
-                series_rows "/mnt/ffs/data/modbus/TigoEI/MODBUS.*.csv" "$D" | awk -F',' "$AWK_LIB"'
+                [ -n "$GRID_DIR" ] && series_rows "$GRID_DIR/MODBUS.*.csv" "$D" | awk -F',' "$AWK_LIB"'
+                    { sub(/\r$/, "") }
+                    $1 == "H" { c = 0; for (i = 2; i <= NF; i++) if ($i == "TotalSysPowW") c = i - 1; next }
+                    c && isnum($c) { m = minute($1); A[m] += $c; N[m]++ }
+                    END { out("grid", A, N, -1) }'
+                series_rows "$INV_DIR/MODBUS.*.csv" "$D" | awk -F',' -v own="$GRID_DIR" "$AWK_LIB"'
                     { sub(/\r$/, "") }
                     $1 == "H" { g = b = s = 0
                         for (i = 2; i <= NF; i++) {
@@ -600,7 +660,7 @@ EOF
                       if (g && isnum($g)) { G[m] += $g; GN[m]++ }
                       if (b && isnum($b)) { B[m] += $b; BN[m]++ }
                       if (s && isnum($s)) { S[m] += $s; SN[m]++ } }
-                    END { out("grid", G, GN, -1); out("bat", B, BN, 1); out("soc", S, SN, 1) }'
+                    END { if (own == "") out("grid", G, GN, -1); out("bat", B, BN, 1); out("soc", S, SN, 1) }'
                 printf '}\n'
             } > "$CF.tmp"
         else
@@ -689,7 +749,7 @@ EOF
 
     histstore)
         # Panel history kept by sbin/opencca_history.sh, and the optional USB copy.
-        DAILYF=/mnt/ffs/data/opencca/daily_panels.txt
+        DAILYF=$OC_DATA/daily_panels.txt
         DAYS=0; FIRST=""
         if [ -s "$DAILYF" ]; then
             DAYS=$(cut -d' ' -f1 "$DAILYF" | sort -u | wc -l)
@@ -728,6 +788,7 @@ EOF
 POST) ;;
 *) json_reply '405 Method Not Allowed' false 'Method not allowed.' ;;
 esac
+$TEST && json_reply '403 Forbidden' false 'Not available in OpenCCA Test: nothing can be changed.'
 # Refuse cross-site POSTs (CSRF): browsers send Origin / Sec-Fetch-Site.
 CROSS=
 case "${HTTP_SEC_FETCH_SITE:-same-origin}" in same-origin|none) ;; *) CROSS=1 ;; esac

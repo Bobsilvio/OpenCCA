@@ -8,15 +8,6 @@
 
   var API = '/cgi-bin/api.cgi';
   var POLL = 30000;
-  var ICONS = {
-    ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
-    info: '<path d="M12 11v6M12 7.2v.1"/>',
-    warn: '<path d="M12 6v7.5M12 17.3v.1"/>',
-    error: '<path d="M7 7l10 10M17 7L7 17"/>'
-  };
-  // Codes with a translated title; anything else shows its own code.
-  var CODES = ['boot', 'updated', 'update_failed', 'update_available', 'backup_ok', 'backup_error',
-    'usb_mounted', 'usb_removed', 'usb_bad', 'revert', 'action'];
   var S = { list: null, filter: 'all', seen: 0 };
 
   function $(id) { return document.getElementById(id); }
@@ -38,35 +29,6 @@
     return d.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   }
 
-  function title(e) {
-    if (e.code === 'action') { return t(e.level === 'error' ? 'nt_action_error' : 'nt_action'); }
-    return CODES.indexOf(e.code) < 0 ? e.code : t('nt_' + e.code);
-  }
-  function detail(e) {
-    if (e.code === 'usb_bad') { return t(e.detail === 'failed' ? 'nt_usb_unreadable' : 'nt_usb_format', String(e.detail).toUpperCase()); }
-    if (e.code === 'updated') { return e.detail ? 'OpenCCA ' + e.detail : ''; }
-    if (e.code === 'update_available') { return 'OpenCCA ' + e.detail; }
-    return e.detail || '';
-  }
-
-  function row(e) {
-    var level = ICONS[e.level] ? e.level : 'info';
-    var li = el('li', 'nt-row nt-' + level + (S.seen && e.ts > S.seen ? ' is-new' : ''));
-    var ic = el('span', 'nt-ic');
-    ic.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[level] + '</svg>';
-    var body = el('div', 'nt-body'), txt = detail(e);
-    body.appendChild(el('b', '', title(e)));
-    if (txt) { body.appendChild(el('span', 'nt-det', txt)); }
-    li.appendChild(ic); li.appendChild(body);
-    if (e.ts) {
-      var d = new Date(e.ts * 1000);
-      var tm = el('time', 'nt-time', d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }));
-      tm.dateTime = d.toISOString(); tm.title = d.toLocaleString(locale());
-      li.appendChild(tm);
-    }
-    return li;
-  }
-
   function render() {
     var root = $('nt-list'), all = S.list || [];
     var list = all.filter(function (e) { return S.filter === 'all' || e.level === 'warn' || e.level === 'error'; });
@@ -86,7 +48,7 @@
         root.appendChild(el('h3', 'nt-day', day));
         ul = el('ul', 'nt-day-list'); root.appendChild(ul); last = day;
       }
-      ul.appendChild(row(e));
+      ul.appendChild(window.OpenCCA.eventRow(e, S.seen && e.ts > S.seen));
     });
   }
 

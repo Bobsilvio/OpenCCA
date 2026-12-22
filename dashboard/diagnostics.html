@@ -12,8 +12,8 @@
   <link rel="manifest" href="manifest.json" crossorigin="use-credentials">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
-  <link rel="stylesheet" href="style.css?v=51148941">
-  <script src="lang.js?v=58cbab9c"></script>
+  <link rel="stylesheet" href="style.css?v=6ae133fb">
+  <script src="lang.js?v=c1f22ab6"></script>
 </head>
 <body data-page="diag">
 
@@ -80,6 +80,16 @@
       <div id="storage-list"><div class="skel-list"><i></i><i></i><i></i><i></i></div></div>
     </section>
 
+    <section class="card">
+      <div class="card-head"><h2 data-i18n="report_title">Diagnostic file</h2></div>
+      <p class="card-note" data-i18n="report_note">One text file with everything needed to look into a problem. Serial number, network addresses, passwords and names are left out or hidden. Read it, then attach it to your issue on GitHub.</p>
+      <div class="btn-row">
+        <button type="button" class="btn accent" id="report-make" data-i18n="report_make">Create file</button>
+        <a class="btn" href="https://github.com/Bobsilvio/OpenCCA/issues" target="_blank" rel="noopener noreferrer" data-i18n="report_issues">Open GitHub issues</a>
+      </div>
+      <pre class="report-view" id="report-view" tabindex="0" hidden></pre>
+    </section>
+
   </main>
 
   <div class="toast" id="toast" role="status"></div>
@@ -141,6 +151,6 @@
     </a>
   </nav>
 
-  <script src="app.js?v=c64cd3fd"></script>
+  <script src="app.js?v=740ca529"></script>
 </body>
 </html>

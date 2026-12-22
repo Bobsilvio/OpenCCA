@@ -1583,6 +1583,8 @@ input.field:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 
 .upd-banner-txt span:empty { display: none; }
 .upd-banner-act { display: flex; gap: 8px; flex: none; }
 .upd-banner-act .btn { text-decoration: none; }
+.test-banner { border-color: rgba(255,171,64,.38); background: linear-gradient(90deg, rgba(255,171,64,.12), transparent 75%), var(--card); }
+.test-banner .upd-banner-txt span { display: block; }
 .tabbar a.has-update { position: relative; }
 .tabbar a.has-update::after {
   content: ''; position: absolute; top: 6px; left: calc(50% + 8px); width: 8px; height: 8px;
@@ -1873,6 +1875,47 @@ body { overflow-x: clip; }
 }
 .bell.has-problem b { background: var(--warn); color: #fff; }
 
+button.bell { padding: 0; cursor: pointer; font: inherit; }
+.bell[aria-expanded="true"] { color: var(--text); border-color: var(--line-2); background: rgba(255,255,255,.08); }
+
+/* drop-down under the bell */
+.bell-pop {
+  position: absolute; top: calc(100% + 8px); right: var(--bell-r, 12px);
+  width: 360px; max-width: calc(100vw - 24px);
+  display: flex; flex-direction: column;
+  max-height: min(70vh, 520px);
+  border-radius: 16px; border: 1px solid var(--line-2);
+  background: #0f1424; box-shadow: 0 18px 50px -12px rgba(0,0,0,.85);
+  animation: bell-in .16s ease-out;
+}
+.bell-pop[hidden] { display: none; }
+.bell-head { flex: none; margin: 0; padding: 13px 16px 9px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.bell-list { list-style: none; margin: 0; padding: 0 16px; overflow-y: auto; overscroll-behavior: contain; }
+.bell-list[hidden] { display: none; }
+.bell-list .nt-row:last-child { border-bottom: 0; }
+.bell-all {
+  flex: none; padding: 13px 16px; border-top: 1px solid var(--line); border-radius: 0 0 15px 15px;
+  color: var(--accent); font-size: 13px; font-weight: 600; text-align: center; text-decoration: none;
+}
+.bell-all:hover { background: rgba(255,255,255,.04); }
+.bell-all:focus-visible { outline: 2px solid rgba(0,230,118,.55); outline-offset: -3px; }
+@media (max-width: 600px) { .bell-pop { left: 12px; right: 12px; width: auto; } }
+@keyframes bell-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .bell-pop { animation: none; } }
+
+/* one notification (drop-down and notifications.html) */
+.nt-row { display: flex; align-items: flex-start; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.nt-ic { position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: rgba(68,138,255,.14); color: #7fb0ff; }
+.nt-ic svg { width: 16px; height: 16px; }
+.nt-ok .nt-ic { background: rgba(0,230,118,.13); color: var(--accent); }
+.nt-warn .nt-ic { background: rgba(255,171,64,.15); color: var(--amber); }
+.nt-error .nt-ic { background: rgba(255,82,82,.15); color: #ff8a8a; }
+.nt-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding-top: 3px; }
+.nt-body b { font-size: 14px; font-weight: 600; }
+.nt-det { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.nt-time { flex: none; padding-top: 4px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.nt-row.is-new .nt-ic::after { content: ""; position: absolute; top: -3px; right: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); border: 2px solid var(--card); box-sizing: content-box; }
+
 /* ---------- CPU and memory in the top bar -------------------------------- */
 .load {
   position: relative; flex: none;
@@ -1902,3 +1945,11 @@ body { overflow-x: clip; }
   .load span { gap: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .load u { transition: none; } }
+
+/* Diagnostic file preview */
+.report-view {
+  margin: 14px 0 0; padding: 12px; max-height: 420px; overflow: auto;
+  background: rgba(0,0,0,.28); border: 1px solid var(--line, rgba(255,255,255,.08)); border-radius: 10px;
+  font-family: var(--mono); font-size: 12px; line-height: 1.5; color: var(--dim); white-space: pre;
+}
+a.btn { text-decoration: none; text-align: center; }
