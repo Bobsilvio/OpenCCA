@@ -274,6 +274,13 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
 .choice.disabled .tag{background:rgba(255,255,255,.06);color:var(--muted)}
 .choice-a .tag{background:rgba(0,230,118,.12);color:var(--green)}
 .choice-b::before{background:linear-gradient(90deg,transparent,var(--amber),transparent)}
+.choice-t::before{background:linear-gradient(90deg,transparent,var(--accent),transparent)}
+.choice-t.selected{border-color:rgba(77,142,255,.45);background:rgba(77,142,255,.06)}
+.choice .tag.tag-t{background:rgba(77,142,255,.14);color:var(--accent)}
+.choice-t.selected .choice-radio{border-color:var(--accent)}
+.choice-t.selected .choice-radio::after{background:var(--accent)}
+.choice-section.test-first{display:flex;flex-direction:column}
+.choice-section.test-first .choice-t{order:-1}
 .choice-b.selected{border-color:rgba(255,171,0,.3);background:rgba(255,171,0,.04)}
 
 .choice .tag{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:12px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px}
@@ -619,11 +626,11 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
       <p class="opts-note" data-i18n="opts_note">Se imposti una password personale (root o web), viene salvata anche nel backup del CCA: così resta valida anche se il firmware Tigo viene ripristinato.</p>
     </div>
 
-    <div class="choice-section">
+    <div class="choice-section" id="choiceSection">
 
       <div class="choice choice-a" id="optOpenCCA" onclick="selectChoice('a')">
         <div class="choice-radio"></div>
-        <span class="tag" data-i18n="tag_recommended">Consigliato</span>
+        <span class="tag" id="tagInstall" data-i18n="tag_recommended">Consigliato</span>
         <h3 data-i18n="choice_a_title">Installa OpenCCA</h3>
         <p data-i18n="choice_a_desc">Aggiunge funzioni al tuo CCA e protegge il root, senza sostituire il firmware Tigo.</p>
         <ul>
@@ -635,6 +642,20 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;
           <li class="neutral" data-i18n="choice_a_6">Gli aggiornamenti Tigo sono bloccati del tutto: non vengono n&eacute; scaricati n&eacute; installati. Se li sblocchi, Tigo si aggiorna e OpenCCA viene rimosso.</li>
         </ul>
         <div class="rel-info" id="relInfo"><span class="rel-loading" data-i18n="rel_loading">Controllo ultima release...</span></div>
+      </div>
+
+      <div class="choice choice-t" id="optTest" onclick="selectChoice('t')">
+        <div class="choice-radio"></div>
+        <span class="tag tag-t" id="tagTest" data-i18n="tag_test">Prova</span>
+        <h3 data-i18n="choice_t_title">OpenCCA Test</h3>
+        <p data-i18n="choice_t_desc">Prova la dashboard senza installare nulla: gira solo nella memoria RAM del CCA.</p>
+        <ul>
+          <li class="pro" data-i18n="choice_t_1">&#10003; OpenCCA non scrive nulla sul CCA: backup e firmware Tigo restano intatti</li>
+          <li class="pro" data-i18n="choice_t_2">&#10003; Pannelli, andamento e diagnostica, in sola lettura</li>
+          <li class="pro" data-i18n="choice_t_3">&#10003; Sparisce al riavvio, oppure da solo dopo 24 ore</li>
+          <li class="con" data-i18n="choice_t_4">&#10007; Nessun blocco degli aggiornamenti Tigo, nessuna opzione da cambiare</li>
+          <li class="neutral" data-i18n="choice_t_5">Durante la prova chiunque sia nella tua rete locale pu&ograve; vedere la dashboard. L'accesso root e le password impostate nei passi precedenti restano.</li>
+        </ul>
       </div>
 
       <div class="choice choice-b" id="optSkip" onclick="selectChoice('b')">
@@ -755,9 +776,9 @@ it: {
   di_services: 'Stato servizi',
   di_raw: 'Mostra dati grezzi (JSON)',
   fw_ok: 'Firmware {fw}: compatibile e testato.',
-  fw_warn: 'Firmware {fw}: non testato (supportati 4.0.0–4.0.8). Puoi comunque andare avanti a tuo rischio.',
+  fw_warn: 'Firmware {fw}: mai provato (supportati 4.0.0–4.0.8). Vai avanti e, all’ultimo passo, scegli <strong>OpenCCA Test</strong>: gira solo in memoria e non installa nulla.',
   fw_continue: 'Continua',
-  fw_bypass: 'Procedi comunque (a rischio)',
+  fw_bypass: 'Continua (a tuo rischio)',
   step2_title: '2. Abilita accesso remoto',
   step2_note: 'Avvia SSH sul CCA. Da questo momento puoi accedere come root via terminale.',
   btn_ssh: 'Abilita SSH',
@@ -785,6 +806,22 @@ it: {
   choice_a_4: '&#10003; Recovery locale: backup, ripristino, gestione accessi',
   choice_a_5: '&#10003; SSH e Telnet abilitati automaticamente ad ogni avvio',
   choice_a_6: 'Gli aggiornamenti Tigo sono bloccati del tutto: non vengono né scaricati né installati. Se li sblocchi, Tigo si aggiorna e OpenCCA viene rimosso.',
+  tag_test: 'Prova',
+  tag_risk: 'A tuo rischio',
+  choice_t_title: 'OpenCCA Test',
+  choice_t_desc: 'Prova la dashboard senza installare nulla: gira solo nella memoria RAM del CCA.',
+  choice_t_1: '&#10003; OpenCCA non scrive nulla sul CCA: backup e firmware Tigo restano intatti',
+  choice_t_2: '&#10003; Pannelli, andamento e diagnostica, in sola lettura',
+  choice_t_3: '&#10003; Sparisce al riavvio, oppure da solo dopo 24 ore',
+  choice_t_4: '&#10007; Nessun blocco degli aggiornamenti Tigo, nessuna opzione da cambiare',
+  choice_t_5: "Durante la prova chiunque sia nella tua rete locale può vedere la dashboard. L'accesso root e le password impostate nei passi precedenti restano.",
+  btn_test: 'Avvia OpenCCA Test',
+  test_wait: 'Avvio la prova… può servire un minuto. Resta vicino al CCA.',
+  test_timeout: 'il CCA non ha confermato in tempo. Prova comunque ad aprire la dashboard sulla porta 8080.',
+  result_test: '--- PROVA AVVIATA ---\nNiente è stato installato e il CCA non si riavvia.\n\n  Dashboard → http://{ip}:8080\n\nFinisce al prossimo riavvio, dopo 24 ore o con “Termina prova”.\nPer aiutarci: apri Diagnostica → “Crea file”, leggilo e allegalo su GitHub.',
+  log_test_start: 'Avvio OpenCCA Test (niente viene installato)...',
+  log_test_ok: 'OpenCCA Test avviato',
+  log_test_fail: 'La prova non è partita:',
   tag_root: 'Solo root',
   choice_b_title: 'Non installare OpenCCA',
   choice_b_desc: "Mantieni il firmware originale Tigo con l'accesso root appena ottenuto.",
@@ -923,9 +960,9 @@ en: {
   di_services: 'Service status',
   di_raw: 'Show raw data (JSON)',
   fw_ok: 'Firmware {fw}: compatible and tested.',
-  fw_warn: 'Firmware {fw}: untested (supported 4.0.0–4.0.8). You can still proceed at your own risk.',
+  fw_warn: 'Firmware {fw}: never tried (supported 4.0.0–4.0.8). Go on and pick <strong>OpenCCA Test</strong> at the last step: it runs in memory only and installs nothing.',
   fw_continue: 'Continue',
-  fw_bypass: 'Proceed anyway (at your own risk)',
+  fw_bypass: 'Continue (at your own risk)',
   step2_title: '2. Enable remote access',
   step2_note: 'Starts SSH on the CCA. From this point you can access it as root via terminal.',
   btn_ssh: 'Enable SSH',
@@ -953,6 +990,22 @@ en: {
   choice_a_4: '&#10003; Local recovery: backup, restore, access management',
   choice_a_5: '&#10003; SSH and Telnet enabled automatically on every boot',
   choice_a_6: 'Tigo updates are fully blocked: nothing is downloaded or installed. If you unblock them, Tigo updates and OpenCCA is removed.',
+  tag_test: 'Try it',
+  tag_risk: 'At your own risk',
+  choice_t_title: 'OpenCCA Test',
+  choice_t_desc: 'Try the dashboard without installing anything: it runs in the RAM of the CCA only.',
+  choice_t_1: '&#10003; OpenCCA writes nothing to the CCA: the Tigo firmware and its backup stay as they are',
+  choice_t_2: '&#10003; Panels, trends and diagnostics, read-only',
+  choice_t_3: '&#10003; Gone at the next reboot, or by itself after 24 hours',
+  choice_t_4: '&#10007; No blocking of Tigo updates, no settings to change',
+  choice_t_5: 'During the test anyone on your local network can see the dashboard. The root access and the passwords set in the previous steps stay.',
+  btn_test: 'Start OpenCCA Test',
+  test_wait: 'Starting the test… it can take a minute. Stay close to the CCA.',
+  test_timeout: 'the CCA did not confirm in time. Try opening the dashboard on port 8080 anyway.',
+  result_test: '--- TEST STARTED ---\nNothing was installed and the CCA does not reboot.\n\n  Dashboard → http://{ip}:8080\n\nIt ends at the next reboot, after 24 hours or with “End test”.\nTo help us: open Diagnostics → “Create file”, read it and attach it on GitHub.',
+  log_test_start: 'Starting OpenCCA Test (nothing is installed)...',
+  log_test_ok: 'OpenCCA Test started',
+  log_test_fail: 'The test did not start:',
   tag_root: 'Root only',
   choice_b_title: 'Do not install OpenCCA',
   choice_b_desc: 'Keep the original Tigo firmware with the root access just obtained.',
@@ -1039,7 +1092,7 @@ en: {
 };
 
 /* Page revision: bump on every change to this page (YYYY.MM.DD.N). */
-var PAGE_REV = '2026.12.20.4';
+var PAGE_REV = '2026.12.22.1';
 
 var curLang = 'it';
 
@@ -1172,7 +1225,12 @@ var SVG_CHECK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" str
 
 function selectChoice(c) {
   var btn = document.getElementById('btnAction');
-  if (c === 'a' || c === 'b') currentChoice = c;
+  if (c === 'a' || c === 'b' || c === 't') currentChoice = c;
+  /* On a firmware nobody has tried, the test comes first and is the advice. */
+  document.getElementById('choiceSection').classList.toggle('test-first', !!allowUntested);
+  document.getElementById('tagTest').textContent = t(allowUntested ? 'tag_recommended' : 'tag_test');
+  document.getElementById('tagInstall').textContent = t(allowUntested ? 'tag_risk' : 'tag_recommended');
+  document.getElementById('optTest').classList.toggle('selected', c === 't');
   document.getElementById('optOpenCCA').classList.toggle('selected', c === 'a');
   document.getElementById('optSkip').classList.toggle('selected', c === 'b');
   document.getElementById('warnSkip').classList.toggle('hidden', c !== 'b');
@@ -1180,6 +1238,10 @@ function selectChoice(c) {
     btn.disabled = false;
     btn.className = 'btn-install go-green';
     btn.innerHTML = SVG_DOWNLOAD + ' <span data-i18n="btn_install">' + t('btn_install') + '</span>';
+  } else if (c === 't') {
+    btn.disabled = false;
+    btn.className = 'btn-install go-green';
+    btn.innerHTML = SVG_CHECK + ' <span data-i18n="btn_test">' + t('btn_test') + '</span>';
   } else if (c === 'b') {
     btn.disabled = false;
     btn.className = 'btn-install go-amber';
@@ -1521,6 +1583,7 @@ function showFwGate(fw) {
 function continueFromFw(bypass) {
   allowUntested = !!bypass;
   if (bypass) log(t('log_fw_bypass'), 'warn');
+  selectChoice('');
   advanceTo(2);
 }
 
@@ -1645,8 +1708,43 @@ document.getElementById('btnWebSkip').addEventListener('click', function() {
 /* Wrap a value in single quotes for the device shell, escaping single quotes. */
 function shQuote(v) { return "'" + String(v).replace(/'/g, "'\\''") + "'"; }
 
+var MOD_GET = 'wget -O /tmp/mod.sh https://raw.githubusercontent.com/Bobsilvio/OpenCCA/main/mod.sh && ';
+
+/* OpenCCA Test: same script and same signed package, but it only runs from RAM.
+   There is no reboot, so the Bluetooth link stays up and we can follow it. */
+function startTest() {
+  disableActions();
+  log(t('log_test_start'), 'info');
+  showResult('resultAction', t('test_wait'));
+  sendRawBle('cmd=X;' + MOD_GET + 'OPT_TEST=1 OCCA_PASS=' + shQuote(OVERLAY_TOKEN) + ' sh /tmp/mod.sh #').then(function(r) {
+    if ((r || '').indexOf('started') < 0) throw new Error((r || '').slice(0, 200));
+    return followTest(0);
+  }).then(function() {
+    updateSteps(5);
+    log(t('log_test_ok'), 'info');
+    showResult('resultAction', t('result_test').replace(/\{ip\}/g, deviceIp || '<IP-CCA>'));
+    enableActions();
+  }).catch(function(err) {
+    log(t('log_test_fail') + ' ' + err.message, 'err');
+    showResult('resultAction', t('log_test_fail') + ' ' + err.message);
+    enableActions();
+  });
+}
+function followTest(n) {
+  return new Promise(function(ok) { setTimeout(ok, 3000); }).then(function() {
+    return sendRawBle('cmd=X;cat /tmp/opencca-install/state #');
+  }).then(function(r) {
+    var phase = (/phase=(\w+)/.exec(r || '') || [])[1], msg = (/message=([^\n]*)/.exec(r || '') || [])[1] || '';
+    if (phase === 'testing') return;
+    if (phase === 'refused') throw new Error(msg);
+    if (!connected || n >= 40) throw new Error(t('test_timeout'));
+    return followTest(n + 1);
+  });
+}
+
 function doAction() {
   if (!connected || !currentChoice) return;
+  if (currentChoice === 't') { startTest(); return; }
   if (currentChoice === 'a') {
     var opt = function(id) { return document.getElementById(id).checked ? '1' : '0'; };
     var rootpw = document.getElementById('inputPwd').value || '$olar';
@@ -1659,7 +1757,7 @@ function doAction() {
               ' WEBPW=' + shQuote(webpw) +
               ' OCCA_PASS=' + shQuote(OVERLAY_TOKEN) +
               (allowUntested ? ' ALLOW_UNTESTED=1' : '') + ' ';
-    var cmd = 'wget -O /tmp/mod.sh https://raw.githubusercontent.com/Bobsilvio/OpenCCA/main/mod.sh && ' + env + 'sh /tmp/mod.sh';
+    var cmd = MOD_GET + env + 'sh /tmp/mod.sh';
     disableActions();
     installing = true;
     log(t('log_install_start'), 'info');

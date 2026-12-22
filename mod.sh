@@ -43,6 +43,7 @@ OPT_TELNET=${OPT_TELNET:-0}   # start telnetd on port 2323 on every boot
 ROOTPW=${ROOTPW:-}            # root password ('' = leave the current one unchanged; the overlay ships no shadow, so a stock CCA keeps the Tigo hash)
 WEBPW=${WEBPW:-}             # custom web password ('' = default $olar)
 OCCA_PASS=${OCCA_PASS:-}      # token from the installer page
+OPT_TEST=${OPT_TEST:-0}       # 1 = OpenCCA Test: run from RAM, install nothing, change nothing, no reboot
 ALLOW_UNTESTED=${ALLOW_UNTESTED:-0}  # 1 = bypass the 4.0.8-ct firmware check (at your own risk)
 
 # ----------------------------------------------------------------------------
@@ -56,7 +57,7 @@ if [ "${OPENCCA_DETACHED:-0}" != 1 ]; then
     mkdir -p "$WORK" || exit 1
     : > "$LOG"
     OPENCCA_DETACHED=1 export OPENCCA_DETACHED
-    OPT_SSH=$OPT_SSH OPT_WEBPWD=$OPT_WEBPWD OPT_TELNET=$OPT_TELNET ROOTPW="$ROOTPW" WEBPW="$WEBPW" OCCA_PASS="$OCCA_PASS" ALLOW_UNTESTED="$ALLOW_UNTESTED" \
+    OPT_SSH=$OPT_SSH OPT_WEBPWD=$OPT_WEBPWD OPT_TELNET=$OPT_TELNET OPT_TEST=$OPT_TEST ROOTPW="$ROOTPW" WEBPW="$WEBPW" OCCA_PASS="$OCCA_PASS" ALLOW_UNTESTED="$ALLOW_UNTESTED" \
         nohup sh "$0" </dev/null >>"$LOG" 2>&1 &
     echo "OpenCCA install started. Follow /tmp/opencca-install/log"
     exit 0
@@ -65,15 +66,16 @@ fi
 mkdir -p "$WORK"
 mkdir "$LOCK" 2>/dev/null || { log "another install is already running"; exit 1; }
 state starting 'Checking the device...'
-log "=== OpenCCA overlay install ==="
+if [ "$OPT_TEST" = 1 ]; then log "=== OpenCCA Test (nothing is installed) ==="; else log "=== OpenCCA overlay install ==="; fi
 
 # --- 1. Preconditions: only a safe overlay install, never a reformat --------
 . /etc/mgmtu_version 2>/dev/null
 [ "$MGMTU_HARDWARE" = CCA2_iMX6 ] && [ "$MGMTU_FIRMWARE" = GLIBC_2.8 ] \
     || die 'Unsupported hardware; expected CCA2_iMX6 / GLIBC_2.8.'
-grep -q 'ubi0:ffs /mnt/ffs ubifs rw,' /proc/mounts \
+# A test writes nothing to the flash, so the state of the flash does not matter.
+[ "$OPT_TEST" = 1 ] || grep -q 'ubi0:ffs /mnt/ffs ubifs rw,' /proc/mounts \
     || die '/mnt/ffs is not a writable UBIFS volume; use update_cca.py from a PC.'
-[ ! -e /mnt/config/mnt_ffs_ro_detected ] && [ ! -e /mnt_ffs_ro_detected ] \
+[ "$OPT_TEST" = 1 ] || { [ ! -e /mnt/config/mnt_ffs_ro_detected ] && [ ! -e /mnt_ffs_ro_detected ]; } \
     || die 'A read-only flash was detected earlier; use update_cca.py from a PC.'
 command -v openssl >/dev/null 2>&1 || die 'openssl is missing on this CCA.'
 command -v tar >/dev/null 2>&1 || die 'tar is missing on this CCA.'
@@ -104,7 +106,9 @@ log "current build: ${CURRENT:-unknown}"
 case "$CURRENT" in
     4.0.[0-8]-ct|4.0.[0-8]-ct-[0-9]*) ;;
     *)
-        if [ "$ALLOW_UNTESTED" = 1 ]; then
+        if [ "$OPT_TEST" = 1 ]; then
+            log "firmware $CURRENT has never been tried: good candidate for a test"
+        elif [ "$ALLOW_UNTESTED" = 1 ]; then
             log "WARNING: untested firmware $CURRENT, continuing because ALLOW_UNTESTED=1"
         else
             die "This installer supports a CCA running 4.0.0-ct .. 4.0.8-ct (found $CURRENT). Update it to a Tigo 4.0.x first."
@@ -168,7 +172,7 @@ if [ -n "$CURRENT" ] && [ "$(order_of "$M_BUILD")" -lt "$(order_of "$CURRENT")" 
 fi
 
 free=$(df -k /mnt/ffs | awk 'END{print $4}')
-[ "$free" -ge $(( M_SIZE/1024 + M_ENC_SIZE/1024 + 8192 )) ] || die 'Not enough free space on /mnt/ffs.'
+[ "$OPT_TEST" = 1 ] || [ "$free" -ge $(( M_SIZE/1024 + M_ENC_SIZE/1024 + 8192 )) ] || die 'Not enough free space on /mnt/ffs.'
 
 # --- 5. Download the package, verify and prepare it -------------------------
 state downloading "Downloading $M_ENC ($((M_ENC_SIZE/1024)) KiB)..."
@@ -199,6 +203,22 @@ rm -rf "$PKGDIR"; mkdir -p "$PKGDIR" || die 'Cannot create the package directory
 tar xzf "$WORK/payload.tgz" -C "$PKGDIR" 2>/dev/null || die 'Cannot unpack the package.'
 [ -f "$PKGDIR/opencca_overlay_apply.sh" ] || die 'Package is missing the installer script.'
 [ -d "$PKGDIR/files" ] || die 'Package is missing its files tree.'
+
+if [ "$OPT_TEST" = 1 ]; then
+    [ -f "$PKGDIR/opencca_test.sh" ] || die 'This release has no test mode yet.'
+    state starting 'Starting OpenCCA Test...'
+    out=$(sh "$PKGDIR/opencca_test.sh" start "$PKGDIR" 2>&1)
+    rc=$?
+    log "$out"
+    rm -rf "$PKGDIR" "$WORK/payload.enc" "$WORK/payload.tgz" 2>/dev/null
+    [ "$rc" = 0 ] || die "OpenCCA Test did not start: $(printf '%s' "$out" | sed -n 's/^TEST_REFUSED: //p' | head -n 1)"
+    state testing "OpenCCA Test $M_BUILD is running on port 8080."
+    rmdir "$LOCK" 2>/dev/null
+    exit 0
+fi
+
+# A test still running from RAM would keep port 8080 busy.
+[ -f /tmp/opencca-test/opencca_test.sh ] && sh /tmp/opencca-test/opencca_test.sh stop >> "$LOG" 2>&1
 
 state installing "Installing OpenCCA $M_BUILD... do not power off."
 log "running opencca_overlay_apply.sh"

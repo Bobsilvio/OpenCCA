@@ -58,6 +58,16 @@ Custom firmware that protects your root access and adds management tools.
 - Local recovery: backup, restore, access management
 - SSH (and optionally Telnet) enabled on every boot
 
+### 🧪 OpenCCA Test
+Try the dashboard first. It runs in the RAM of the CCA and installs nothing.
+
+- OpenCCA writes nothing to the CCA: the Tigo firmware and its backup stay as they are
+- Panels, trends and diagnostics, read-only
+- Gone at the next reboot, by itself after 24 hours, or with *End test*
+- The advised choice on a firmware OpenCCA has never been tried on: *Diagnostics* → *Create file*
+  makes a text file you can read and attach to an issue
+- During the test anyone on your local network can see the dashboard
+
 ### ◻️ Don't install OpenCCA
 Keep the original Tigo firmware, with the root you just obtained.
 
