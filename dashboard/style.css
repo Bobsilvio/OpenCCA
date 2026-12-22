@@ -472,15 +472,73 @@ body.is-night .gauge-value { filter: none; }
 
 /* ---------- Loading states ------------------------------------------------ */
 
-/* body-level loading state: shimmer on placeholders */
+/* First load: app.js keeps main.is-loading until the first data arrives, and
+   adds .is-failed while the CCA does not answer. */
 main.is-loading .hero { animation: load-pulse 1.8s ease-in-out infinite; }
-main.is-loading .stats .v span,
-main.is-loading .stats .s { animation: load-pulse 1.8s ease-in-out infinite; }
-main.is-loading .kv .v.mono { animation: load-pulse 1.8s ease-in-out infinite; }
-main.is-loading .card-note[id] { animation: load-pulse 1.8s ease-in-out infinite; }
-main.is-loading .skeleton { display: block; }
-@keyframes load-pulse { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
-main:not(.is-loading) > .skeleton { display: none; }
+@keyframes load-pulse { 0%,100% { opacity: 1; } 50% { opacity: .55; } }
+
+/* values not known yet: a shimmering bar instead of a dash */
+main.is-loading .stats .v > span,
+main.is-loading .kv .v.mono,
+main.is-loading .kv .pill,
+main.is-loading .upd-cur strong,
+main.is-loading [data-i18n="checking"],
+.skel-list i::before, .skel-list i::after {
+  background: linear-gradient(90deg, rgba(255,255,255,.05) 25%, rgba(255,255,255,.13) 50%, rgba(255,255,255,.05) 75%) 0 0 / 200% 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+  border-radius: 6px;
+}
+main.is-loading .stats .v > span,
+main.is-loading .kv .v.mono,
+main.is-loading .kv .pill,
+main.is-loading .upd-cur strong,
+main.is-loading [data-i18n="checking"] {
+  color: transparent !important; border-color: transparent;
+  flex: none; display: inline-block; width: 84px; max-width: 60%; line-height: 1.2;
+}
+main.is-loading .stats .v > span { width: 56px; }
+main.is-loading .stats .v > span + small:empty { display: none; }
+main.is-loading .kv .pill::before { visibility: hidden; }
+
+/* list placeholders */
+.skel-list { display: none; }
+main.is-loading .skel-list { display: block; }
+.skel-list i { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+.skel-list i + i { border-top: 1px solid var(--line); }
+.skel-list i::before { content: ""; flex: none; width: 26px; height: 26px; border-radius: 8px; }
+.skel-list i::after { content: ""; width: 62%; height: 12px; }
+.skel-list i:nth-child(2n)::after { width: 44%; }
+.skel-list i:nth-child(3n)::after { width: 74%; }
+main:not(.is-loading) > .skel-card { display: none; }
+
+/* controls stay locked until they show the real state */
+main.is-loading .toggle-label, main.is-loading .svc-ctl .btn-row, main.is-loading .timing-field,
+main.is-loading .mqtt-modes, main.is-loading .mqtt-save-row, main.is-loading .kv .btn {
+  opacity: .35; pointer-events: none; transition: opacity .2s;
+}
+
+/* thin bar under the top bar, for the first load and for slow later requests */
+.topbar::after {
+  content: ""; position: absolute; left: 0; bottom: -2px; width: 35%; height: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  opacity: 0; pointer-events: none;
+}
+body:has(main.is-loading:not(.is-failed)) .topbar::after,
+body:has(main.is-busy) .topbar::after { animation: load-bar 1.2s .25s linear infinite; }
+@keyframes load-bar { from { transform: translateX(-100%); opacity: 1; } to { transform: translateX(286%); opacity: 1; } }
+
+/* no answer from the CCA: still placeholders under a notice */
+.is-failed :is(.card, .stats) *, .is-failed :is(.card, .stats) *::before, .is-failed :is(.card, .stats) *::after { animation-play-state: paused !important; }
+main.is-failed .hero { animation: none; }
+.load-err {
+  grid-column: 1 / -1; margin: 0; padding: 11px 14px;
+  border: 1px solid rgba(255,82,82,.4); border-radius: var(--radius-s);
+  background: rgba(255,82,82,.1); color: #ffb3b3; font-size: 13px;
+}
+@media (prefers-reduced-motion: reduce) {
+  main.is-loading *, main.is-loading *::before, main.is-loading *::after { animation: none !important; }
+  body:has(main.is-loading:not(.is-failed)) .topbar::after, body:has(main.is-busy) .topbar::after { animation: none; width: 100%; opacity: .7; }
+}
 
 /* card-level spinner for settings */
 .card-spinner {
@@ -1443,6 +1501,8 @@ input.field:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 
 .trend-empty[hidden] { display: none; }
 .trend-spin { position: absolute; top: 8px; right: 8px; padding: 0; }
 .trend-spin::after { width: 18px; height: 18px; border-width: 2px; }
+.trend-spin.is-first, .box-spin { position: absolute; inset: 0; padding: 0; }
+.trend-spin.is-first::after { width: 28px; height: 28px; border-width: 2.5px; }
 .trend-spin[hidden] { display: none; }
 
 .trend-zoom { display: flex; align-items: center; justify-content: center; min-height: 36px; margin-top: 6px; }
@@ -1792,3 +1852,23 @@ body { overflow-x: clip; }
 @keyframes tab-sheet-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .tab-sheet:not([hidden]) { animation: none; } }
 @media (min-width: 960px) { .tabbar { overflow-y: auto; scrollbar-width: none; } .tabbar::-webkit-scrollbar { display: none; } }
+
+/* ---------- Notification bell (added to the top bar by app.js) ---------- */
+.bell {
+  position: relative; flex: none;
+  display: grid; place-items: center;
+  width: 30px; height: 30px; border-radius: 50%;
+  border: 1px solid var(--line); background: rgba(255,255,255,.03);
+  color: var(--muted); transition: border-color .2s, color .2s;
+}
+.bell::before { content: ""; position: absolute; inset: -7px; }  /* larger touch target */
+.bell svg { width: 16px; height: 16px; }
+.bell:hover, .bell[aria-current="page"] { color: var(--text); border-color: var(--line-2); }
+.bell:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0,230,118,.14); border-color: rgba(0,230,118,.55); }
+.bell b {
+  position: absolute; top: -5px; right: -6px;
+  min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
+  background: var(--accent); color: #070b14;
+  font-size: 10px; font-weight: 700; line-height: 16px; text-align: center;
+}
+.bell.has-problem b { background: var(--warn); color: #fff; }

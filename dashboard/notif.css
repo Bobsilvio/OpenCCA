@@ -1,0 +1,21 @@
+/* OpenCCA notification log (notifications.html) */
+.nt-tools { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.nt-tools .seg { margin: 0; flex: 0 1 auto; }
+.nt-tools .seg button { padding: 0 14px; min-height: 32px; white-space: nowrap; }
+.nt-tools .btn { margin-left: auto; min-height: 38px; }
+.nt-day { margin: 18px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.nt-day::first-letter { text-transform: uppercase; }
+.nt-day-list { list-style: none; margin: 0; padding: 0; }
+.nt-row { display: flex; align-items: flex-start; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.nt-day-list .nt-row:last-child { border-bottom: 0; }
+.nt-ic { position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: rgba(68,138,255,.14); color: #7fb0ff; }
+.nt-ic svg { width: 16px; height: 16px; }
+.nt-ok .nt-ic { background: rgba(0,230,118,.13); color: var(--accent); }
+.nt-warn .nt-ic { background: rgba(255,171,64,.15); color: var(--amber); }
+.nt-error .nt-ic { background: rgba(255,82,82,.15); color: #ff8a8a; }
+.nt-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding-top: 3px; }
+.nt-body b { font-size: 14px; font-weight: 600; }
+.nt-det { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.nt-time { flex: none; padding-top: 4px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.nt-row.is-new .nt-ic::after { content: ""; position: absolute; top: -3px; right: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); border: 2px solid var(--card); box-sizing: content-box; }
+.nt-empty { padding: 34px 0 26px; text-align: center; color: var(--muted); font-size: 14px; }

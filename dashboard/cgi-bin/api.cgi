@@ -63,7 +63,16 @@ json_ok() {
     printf 'Content-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\n\r\n'
 }
 
+# Results of dashboard actions go to the notification log too. LOG_ACTION is set
+# once a request has been accepted as a real action.
+EVENT=/mnt/ffs/sbin/opencca_event.sh
+EVLOG=/mnt/ffs/data/opencca/events.log
+LOG_ACTION=
 json_reply() {
+    if [ -n "$LOG_ACTION" ] && [ -x "$EVENT" ]; then
+        _lv=error; [ "$2" = true ] && _lv=ok
+        "$EVENT" "$_lv" action "$3" >/dev/null 2>&1 </dev/null
+    fi
     printf 'Status: %s\r\nContent-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\n\r\n' "$1"
     printf '{"ok":%s,"message":"%s"}\n' "$2" "$3"
     exit 0
@@ -95,6 +104,30 @@ GET)
         grep -q '@reboot.*telnetd' /mnt/ffs/etc/crontabs/root 2>/dev/null && TELNET_BOOT="true"
         printf '{"opencca":{"setup_done":%s,"ota_blocked":%s,"lan_access":"%s"},"services":{"telnet":{"boot":%s}}}\n' \
             "$SETUP_DONE" "$OTA_BLOCKED" "$LAN_ACCESS" "$TELNET_BOOT"
+        ;;
+
+    events)
+        # Notification log, oldest first. "after" keeps the bell's request small.
+        # Firmware reverts come from Tigo's own nightly logs: a revert formats
+        # /mnt/ffs, so nothing written there could tell about it.
+        AFTER=$(printf '%s' "$QUERY_STRING" | sed -n 's/.*after=\([0-9]*\).*/\1/p')
+        CLEARED=$(cat "$EVLOG.cleared" 2>/dev/null | tr -cd '0-9')
+        set +f
+        {
+            cat "$EVLOG" 2>/dev/null
+            for F in /mnt/config/ffs_check_revert.log*; do
+                grep -q 'Starting firmware revert' "$F" 2>/dev/null || continue
+                TS=$(date -r "$F" +%s 2>/dev/null)
+                [ "${TS:-0}" -gt 1600000000 ] && [ "$TS" -gt "${CLEARED:-0}" ] || continue
+                printf '%s\terror\trevert\t%s\n' "$TS" "$(sed -n '2s/ *Starting firmware revert.*//p' "$F" | tr '\t' ' ')"
+            done
+        } | sort -s -n -k1,1 | awk -F '\t' -v after="${AFTER:-0}" '
+            function q(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); gsub(/[\001-\037]/, " ", s); return "\"" s "\"" }
+            BEGIN { printf "{\"events\":[" }
+            $1 !~ /^[0-9]+$/ || NF < 3 || (after > 0 && $1 + 0 <= after + 0) { next }
+            { printf "%s{\"ts\":%s,\"level\":%s,\"code\":%s,\"detail\":%s}", (n++ ? "," : ""), $1, q($2), q($3), q($4) }
+            END { print "]}" }'
+        set -f
         ;;
 
     sysbackup)
@@ -777,6 +810,13 @@ done
 unset IFS
 
 [ "$confirmation" = YES ] || json_reply '400 Bad Request' false 'Missing confirmation.'
+
+if [ "$action" = events_clear ]; then
+    rm -f "$EVLOG" && mkdir -p "${EVLOG%/*}" && date +%s > "$EVLOG.cleared" ||
+        json_reply '500 Internal Server Error' false 'Could not clear the notifications.'
+    json_reply '200 OK' true 'Notifications cleared.'
+fi
+LOG_ACTION=1
 
 case "$action" in
     ssh)

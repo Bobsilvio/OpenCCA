@@ -114,6 +114,10 @@
   // golden backup — it compresses the whole firmware, so it takes a while. Poll
   // api.cgi?view=sysbackup and show a banner while it runs. Safe to call anytime:
   // if nothing is running the first poll stops the watcher.
+  // The result stays on disk after the backup ends and every page reads it, so
+  // it is announced once: "created" only to a browser that saw the backup
+  // running, an error to anyone who has not been told yet. store('sysbk') holds
+  // 'running', or the time stamp of the last result handled.
   var sysbkIv = null;
   function sysbkBanner(txt) {
     var b = $('sysbk-banner');
@@ -135,10 +139,13 @@
     if (sysbkIv || DEMO) { return; }
     function tick() {
       api('sysbackup').then(function (d) {
-        if (d && d.state === 'running') { sysbkBanner(d.msg || ''); return; }
+        if (d && d.state === 'running') { store('sysbk', 'running'); sysbkBanner(d.msg || ''); return; }
         sysbkStop(); sysbkClear();
-        if (d && d.state === 'done') { toast(t('sysbk_done'), 'ok', 6000); }
-        else if (d && d.state === 'error') { toast(d.msg || t('sysbk_error'), 'error', 9000); }
+        if (!d || (d.state !== 'done' && d.state !== 'error')) { return; }
+        var seen = store('sysbk'), stamp = String(d.ts || '');
+        store('sysbk', stamp);
+        if (d.state === 'done') { if (seen === 'running') { toast(t('sysbk_done'), 'ok', 6000); } }
+        else if (seen !== stamp) { toast(d.msg || t('sysbk_error'), 'error', 9000); }
       }).catch(function () { /* transient; keep polling */ });
     }
     tick();
@@ -980,12 +987,14 @@
       if (S.openOnLoad && S.byLabel[S.openOnLoad]) { openSheet(S.openOnLoad); }
       S.openOnLoad = null;
     }).catch(function () {
-      if (!S.failed) { S.failed = true; toast(t('gw_not_responding'), 'bad'); }
+      var first = loadFailed();
+      if (!S.failed) { S.failed = true; if (!first) { toast(t('gw_not_responding'), 'bad'); } }
     }).then(tickLive);
   }
 
   function loadWeek() {
-    return api('chart').then(renderWeek).catch(function () {
+    return api('chart').then(function (d) { $('weekSpin').hidden = true; renderWeek(d); }).catch(function () {
+      $('weekSpin').hidden = true;
       if (!S.charts.week) {
         $('weekBox').hidden = true;
         $('weekNote').hidden = false;
@@ -1013,7 +1022,7 @@
     // txt: the part always shown.
     var cls, txt, pre = '';
     if (DEMO) { cls = 'is-demo'; txt = t('demo_data'); }
-    else if (age === null) { cls = S.failed ? 'is-down' : ''; txt = S.failed ? 'Offline' : 'Connecting'; }
+    else if (age === null) { cls = S.failed ? 'is-down' : ''; txt = t(S.failed ? 'offline' : 'connecting'); }
     else if (S.failed || age * 1000 > CFG.pollPanels * 3) { cls = S.failed ? 'is-down' : 'is-stale'; pre = t('last_data'); txt = fmtAge(age); }
     else if (S.dataTs && (Date.now() - S.dataTs) > 900000) { cls = 'is-stale'; pre = t('last_reading'); txt = new Date(S.dataTs).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}); }
     else { cls = 'is-live'; txt = age < 3 ? t('live') : t('live') + ' · ' + fmtAge(age); }
@@ -1491,6 +1500,7 @@
     trendHeader();
     var need = trendDays(TR.win).filter(function (d) { return !TR.cache[trendKey(d)] || (refresh && d === today); });
     if (!need.length) { renderTrend(); return; }
+    $('trendSpin').classList.toggle('is-first', !TR.chart);
     $('trendSpin').hidden = false;
     // one day at a time: each uncached day is a few seconds of awk on the CCA
     var chain = Promise.resolve();
@@ -1503,6 +1513,11 @@
     chain.then(function () {
       if (id !== TR.req) { return; }
       $('trendSpin').hidden = true;
+      // Nothing arrived at all: "no data for this day" would be wrong.
+      if (S.failed && need.every(function (d) { return !TR.cache[trendKey(d)]; }) && loadFailed()) {
+        setTimeout(function () { if (id === TR.req) { loadTrend(); } }, 5000);
+        return;
+      }
       renderTrend();
     });
   }
@@ -1516,7 +1531,7 @@
       TR.cache[key] = r;
       setLive();
     }, function () {
-      if (!S.failed) { S.failed = true; toast(t('gw_not_responding'), 'bad'); }
+      if (!S.failed) { S.failed = true; if (TR.chart) { toast(t('gw_not_responding'), 'bad'); } }
     });
     p.then(function () { delete TR.pending[key]; });
     TR.pending[key] = p;
@@ -1881,6 +1896,7 @@
   }
 
   function initOverview() {
+    setText('statusPill', t('loading'));
     // the best-panel tile opens that panel on the Panels tab
     var best = $('statBest');
     var tile = best && best.closest ? best.closest('.stat') : null;
@@ -2050,6 +2066,14 @@
     if (view === 'status') {
       return { sun: { rise: '07:12', set: '16:48' } };
     }
+    if (view === 'events') {
+      var now = Math.floor(t), after = parseInt((/after=(\d+)/.exec(extra || '') || [])[1], 10) || 0;
+      return { events: [
+        { ts: now - 190000, level: 'info', code: 'boot', detail: '' },
+        { ts: now - 95000, level: 'ok', code: 'usb_mounted', detail: '' },
+        { ts: now - 90000, level: 'ok', code: 'backup_ok', detail: '' }
+      ].filter(function (e) { return e.ts > after; }) };
+    }
     if (view === 'history') {
       return { dates: ['2026-12-04', '2026-12-05', '2026-12-06'] };
     }
@@ -2176,7 +2200,7 @@
       }
 
       setLive();
-    });
+    }).catch(function () { S.failed = true; loadFailed(); });
 
     api('storage').then(function (d) {
       if (!d || !d.mounts) return;
@@ -2193,7 +2217,7 @@
           '<div class="storage-bar"><i style="width:' + clamp(pct, 0, 100) + '%"></i></div>';
         el.appendChild(bar);
       });
-    });
+    }).catch(function () { });
   }
 
   /* ---------- Advanced page ----------------------------------------------- */
@@ -2244,15 +2268,15 @@
     }).catch(function () {});
   }
 
-  function initAdv() {
-    // One-time form value load (outside poll to avoid race)
-    api('timing').then(function (d) {
+  function loadAdvForms() {
+    // Outside the status poll, which would overwrite what is being edited.
+    var timing = api('timing').then(function (d) {
       if (!d) return;
       setSel('t-cloud', d.cloud_upload);
       setSel('t-modbus', d.modbus_poll);
       setSel('t-aggr', d.aggregate);
     }).catch(function () {});
-    api('ecopush').then(function (d) {
+    var eco = api('ecopush').then(function (d) {
       if (!d) return;
       var tog = $('eco-toggle'), opts = $('eco-opts');
       if (tog) { tog.checked = d.enabled; }
@@ -2264,7 +2288,10 @@
         info.hidden = false;
       }
     }).catch(function () {});
+    return Promise.all([timing, eco]);
+  }
 
+  function initAdv() {
     loadAdvStatus();
     every(loadAdvStatus, 10000);
     setInterval(tickLive, 1000);
@@ -2336,7 +2363,7 @@
         fetch(CFG.api, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: parts.join('&') })
           .then(function (r) { return r.json(); })
           .then(function (d) {
-            if (d.ok) { toast(d.message || t('saved'), 'ok'); reloadAdvValues(); }
+            if (d.ok) { toast(d.message || t('saved'), 'ok'); loadAdvForms(); }
             else { toast(d.message || t('failed'), 'error'); }
           })
           .catch(function () { toast(t('request_failed'), 'error'); });
@@ -2355,7 +2382,7 @@
         fetch(CFG.api, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: parts.join('&') })
           .then(function (r) { return r.json(); })
           .then(function (d) {
-            if (d.ok) { toast(d.message || t('saved'), 'ok'); reloadAdvValues(); }
+            if (d.ok) { toast(d.message || t('saved'), 'ok'); loadAdvForms(); }
             else { toast(d.message || t('failed'), 'error'); }
           })
           .catch(function () { toast(t('request_failed'), 'error'); });
@@ -2439,33 +2466,13 @@
     xhr.send(uploadFile);
   }
 
-  function reloadAdvValues() {
-    api('timing').then(function (d) {
-      if (!d) return;
-      setSel('t-cloud', d.cloud_upload);
-      setSel('t-modbus', d.modbus_poll);
-      setSel('t-aggr', d.aggregate);
-    }).catch(function () {});
-    api('ecopush').then(function (d) {
-      if (!d) return;
-      var tog = $('eco-toggle'), opts = $('eco-opts');
-      if (tog) { tog.checked = d.enabled; }
-      if (opts) { opts.hidden = !d.enabled; }
-      setSel('t-night', d.night_freq);
-      var info = $('eco-sun-info');
-      if (info && d.sunrise && d.sunset) {
-        info.textContent = d.sunrise + ' – ' + d.sunset;
-        info.hidden = false;
-      }
-    }).catch(function () {});
-  }
-
   function loadAdvStatus() {
-    loadFtpStatus();
-    loadMqttStatus();
-    api('status').then(function (d) {
+    var ok = false, jobs = [loadFtpStatus(), loadMqttStatus()];
+    // The form values are read once, and again only if the CCA was unreachable.
+    if (!S.advForms) { jobs.push(loadAdvForms()); }
+    jobs.push(api('status').then(function (d) {
       if (!d) return;
-      doneLoading();
+      ok = true;
       setLive();
       var svc = d.services || {};
       renderSvcButtons('ssh', svc.ssh && svc.ssh.running, $('ssh-status-text'), $('ssh-buttons'));
@@ -2509,6 +2516,10 @@
           lanUrl.href = u; lanUrl.textContent = window.location.protocol + '//' + window.location.hostname + '/'; lanUrlRow.hidden = false;
         } else { lanUrlRow.hidden = true; }
       }
+    }).catch(function () { }));
+    // Controls unlock together, once they all show the real state.
+    Promise.all(jobs).then(function () {
+      if (ok) { S.advForms = true; doneLoading(); } else { S.failed = true; loadFailed(); }
     });
     api('ecopush').then(function (d) {
       if (!d) return;
@@ -2565,7 +2576,7 @@
   }
 
   function loadFtpStatus() {
-    fetch('/cgi-bin/addons.cgi?view=ftpstatus').then(function (r) { return r.json(); }).then(renderFtpSvc).catch(function () {});
+    return fetch('/cgi-bin/addons.cgi?view=ftpstatus').then(function (r) { return r.json(); }).then(renderFtpSvc).catch(function () {});
   }
   function ftpSvc(action) {
     fetch('/cgi-bin/addons.cgi?action=service&id=ftp&do=' + action, { method: 'POST', headers: { 'X-Confirm': '1' } })
@@ -2596,7 +2607,7 @@
   }
 
   function loadMqttStatus() {
-    fetch('/cgi-bin/addons.cgi?view=mqttstatus').then(function (r) { return r.json(); }).then(renderMqttStatus).catch(function () {});
+    return fetch('/cgi-bin/addons.cgi?view=mqttstatus').then(function (r) { return r.json(); }).then(renderMqttStatus).catch(function () {});
   }
   function mqttSvc(action) {
     fetch('/cgi-bin/addons.cgi?action=service&id=mqtt&do=' + action, { method: 'POST', headers: { 'X-Confirm': '1' } })
@@ -2779,7 +2790,7 @@
 
   /* ---------- Shared exports for diagnostics.html / advanced.html -------- */
 
-  window.OpenCCA = { cfg: CFG, api: api, toast: toast, tween: tween, every: every, heat: heat, esc: esc, $: $ };
+  window.OpenCCA = { cfg: CFG, api: api, toast: toast, tween: tween, every: every, heat: heat, esc: esc, $: $, eventsSeen: eventsSeen, loaded: doneLoading, loadFailed: loadFailed, busy: busy };
 
   /* ---------- Boot ------------------------------------------------------- */
 
@@ -2807,9 +2818,37 @@
     setLang(sel.value, false); showCode();
   }
 
+  // Every page starts with main.is-loading (placeholders, locked controls) and
+  // leaves it when its first data arrives. If the CCA does not answer, the
+  // placeholders stay still under a notice, and each page keeps retrying.
   function doneLoading() {
+    var m = document.querySelector('main'), e = $('loadErr');
+    if (m) { m.classList.remove('is-loading', 'is-failed'); m.removeAttribute('aria-busy'); }
+    if (e) { e.parentNode.removeChild(e); }
+  }
+  // Returns false when the page already has data: the caller then reports as usual.
+  function loadFailed() {
     var m = document.querySelector('main');
-    if (m) m.classList.remove('is-loading');
+    if (!m || !m.classList.contains('is-loading')) { return false; }
+    m.classList.add('is-failed');
+    if (!$('loadErr')) {
+      var e = document.createElement('p');
+      e.id = 'loadErr'; e.className = 'load-err'; e.setAttribute('role', 'alert');
+      e.setAttribute('data-i18n', 'load_failed'); e.textContent = t('load_failed');
+      m.insertBefore(e, m.firstChild);
+    }
+    return true;
+  }
+  // Thin moving bar under the top bar while a later request runs (CSS shows it
+  // only when it takes more than a moment).
+  function busy(p) {
+    var m = document.querySelector('main'), n;
+    if (!m) { return p; }
+    n = m._busy = (m._busy || 0) + 1;
+    m.classList.add('is-busy');
+    function end() { if (m._busy === n) { m.classList.remove('is-busy'); } }
+    p.then(end, end);
+    return p;
   }
 
   function initCollapse(page) {
@@ -2963,6 +3002,7 @@
       var usbIcon = $('usb-icon');
       var usbLabel = $('usb-label');
       var usbDetail = $('usb-detail');
+      doneLoading();
       if (u.mounted) {
         if (usbIcon) usbIcon.textContent = '✅';
         usbLabel.textContent = t('usb_mounted');
@@ -3039,7 +3079,6 @@
         if (a.downloading) pollProgress(a.id);
         if (a.id === 'tailscale' && a.installed) loadTsStatus();
       });
-      doneLoading();
     }
 
     function loadAddons() {
@@ -3047,8 +3086,8 @@
         .then(function (r) { return r.json(); })
         .then(renderAddons)
         .catch(function (e) {
+          if (loadFailed()) { setTimeout(loadAddons, 5000); return; }
           $('usb-label').textContent = 'Error: ' + e;
-          doneLoading();
         });
     }
 
@@ -3266,7 +3305,7 @@
       note('upd-check-msg', t('upd_checking'));
       $('upd-check').disabled = true;
       getJSON('?view=check').then(renderReleases).catch(function (e) { note('upd-check-msg', 'Error: ' + e, true); })
-        .then(function () { $('upd-check').disabled = false; doneLoading(); });
+        .then(function () { $('upd-check').disabled = false; });
     }
 
     // Installer phase -> stepper step. uploading/validating are the installer
@@ -3328,7 +3367,7 @@
         }
         if (s.phase === 'error' && instOpen) { instMsg(s.message, true); $('upd-discard').hidden = false; $('inst-close').hidden = false; }
         return getJSON('?view=install').then(renderInstaller);
-      }).catch(function () { if (instOpen && !pingIv) instWorking(t('upd_net_lost')); schedule(5000); }).then(doneLoading);
+      }).then(doneLoading, function () { loadFailed(); if (instOpen && !pingIv) instWorking(t('upd_net_lost')); schedule(5000); });
     }
 
     // A network error on an action does not mean the action failed: the CCA may
@@ -3434,6 +3473,41 @@
     }).catch(function () { });
   }
 
+  /* ---------- Notification bell ------------------------------------------ */
+  // The events live on the CCA; what has been read is remembered per browser.
+  // Without an argument returns the time stamp of the last event read.
+  function eventsSeen(ts) {
+    var seen = parseInt(store('ntseen'), 10) || 0;
+    if (ts > seen) { store('ntseen', String(ts)); }
+    return seen;
+  }
+
+  function initBell() {
+    var bar = document.querySelector('.topbar'), next = bar && bar.querySelector('.spacer');
+    if (!next) { return; }
+    var a = document.createElement('a');
+    a.className = 'bell'; a.href = 'notifications.html';
+    a.setAttribute('data-i18n-title', 'nt_title');
+    a.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg>';
+    bar.insertBefore(a, next.nextSibling);
+    if (document.body.getAttribute('data-page') === 'notif') { a.setAttribute('aria-current', 'page'); return; }
+    var n = document.createElement('b');
+    n.hidden = true; a.appendChild(n);
+    function check() {
+      if (document.hidden) { return; }
+      var seen = eventsSeen();
+      api('events', seen ? 'after=' + seen : '').then(function (d) {
+        var ev = d.events || [];
+        n.hidden = !ev.length;
+        n.textContent = ev.length > 9 ? '9+' : String(ev.length);
+        a.classList.toggle('has-problem', ev.some(function (e) { return e.level === 'error' || e.level === 'warn'; }));
+      }).catch(function () { });
+    }
+    check();
+    every(check, 60000);
+  }
+
   /* ---------- Phone tab bar: main tabs + "More" sheet -------------------- */
   // Under 960px only the first MAIN_TABS links stay in the bar; the rest move
   // into a sheet opened by a "More" button. The desktop rail shows them all.
@@ -3482,16 +3556,18 @@
 
   function boot() {
     initMoreMenu();
+    initBell();
     initLang();
     showVersion();
     var m = document.querySelector('main');
-    if (m) m.classList.add('is-loading');
+    if (m) { m.classList.add('is-loading'); m.setAttribute('aria-busy', 'true'); }
     var page = document.body.getAttribute('data-page');
     initCollapse(page || 'page');
     var init = { solar: initOverview, panels: initPanels, trend: initTrend, diag: initDiag, adv: initAdv, addons: initAddons, update: initUpdate }[page];
     checkDefaultPw();
     checkUpdateNotice();
     watchBackup();
+    tickLive();
     try {
       if (init) { init(); }
     } catch (err) {

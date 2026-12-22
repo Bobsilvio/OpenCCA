@@ -97,15 +97,17 @@
       if (!d.ok) {
         if (d.code === 'noauth') {
           $('ps-ui').hidden = true; $('ps-locked').hidden = false; $('ps-locked-msg').textContent = T('ps_noauth');
+          window.OpenCCA.loaded();
           return;
         }
-        toast(T('ps_err', d.message), 'bad');
+        if (!window.OpenCCA.loadFailed()) { toast(T('ps_err', d.message), 'bad'); }
       } else {
         $('ps-locked').hidden = true; $('ps-ui').hidden = false;
         sample(d); render();
+        window.OpenCCA.loaded();
       }
       schedule();
-    }).catch(function (e) { toast(T('ps_err', e.message), 'bad'); schedule(); });
+    }).catch(function (e) { if (!window.OpenCCA.loadFailed()) { toast(T('ps_err', e.message), 'bad'); } schedule(); });
   }
   function schedule() {
     clearTimeout(S.timer);
@@ -329,7 +331,6 @@
     };
     document.addEventListener('visibilitychange', function () { if (!document.hidden && !S.paused && !dlgResolve) { load(); } });
     window.OC_onLangChange = function () { render(); $('ps-pause').textContent = T(S.paused ? 'ps_resume' : 'ps_pause'); schedule(); };
-    var m = document.querySelector('main'); if (m) { m.classList.remove('is-loading'); }
     load();
   }
   if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', init); } else { init(); }

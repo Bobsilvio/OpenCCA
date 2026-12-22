@@ -201,7 +201,8 @@
     if (path) { S.path = path; }
     if (!keepSel) { S.sel = {}; }
     $('fm-path').value = S.path;
-    return getJSON({ view: 'list', path: S.path }).then(function (d) {
+    return window.OpenCCA.busy(getJSON({ view: 'list', path: S.path })).then(function (d) {
+      window.OpenCCA.loaded();
       if (!d.ok) {
         if (d.code === 'noauth') { locked(); return; }
         toast(errText(d), 'bad', 5000);
@@ -212,7 +213,10 @@
       S.data = d; S.path = d.path;
       try { localStorage.setItem('opencca.fm.path', S.path); } catch (e) { /* ignore */ }
       render();
-    }).catch(function (e) { toast(T('fm_err', e.message), 'bad'); });
+    }).catch(function (e) {
+      if (window.OpenCCA.loadFailed()) { setTimeout(load, 5000); return; }
+      toast(T('fm_err', e.message), 'bad');
+    });
   }
 
   function locked() {
@@ -691,7 +695,6 @@
     });
 
     window.OC_onLangChange = function () { if (S.data) { render(); } };
-    var m = document.querySelector('main'); if (m) { m.classList.remove('is-loading'); }
     load();
   }
 

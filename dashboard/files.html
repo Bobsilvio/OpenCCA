@@ -12,9 +12,9 @@
   <link rel="manifest" href="manifest.json" crossorigin="use-credentials">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
-  <link rel="stylesheet" href="style.css?v=862d1670">
-  <script src="lang.js?v=58b248c1"></script>
-  <link rel="stylesheet" href="files.css?v=1">
+  <link rel="stylesheet" href="style.css?v=66a1b10e">
+  <script src="lang.js?v=572bccc5"></script>
+  <link rel="stylesheet" href="files.css?v=beefda59">
 </head>
 <body data-page="files">
 
@@ -29,7 +29,6 @@
     </div>
     <span class="spacer"></span>
     <select id="langSel" class="lang-sel" aria-label="Language"></select>
-    <span class="live" id="live" role="status"><i></i><span id="liveText">Connecting</span></span>
   </header>
 
     <main class="page fm">
@@ -39,6 +38,7 @@
         <h2 data-i18n="fm_title">File manager</h2>
       </div>
 
+      <div class="skel-list" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <div class="fm-locked" id="fm-locked" hidden>
         <p class="card-note" id="fm-locked-msg"></p>
         <a class="btn accent" href="advanced.html" data-i18n="fm_go_adv">Open Advanced</a>
@@ -163,7 +163,7 @@
     </a>
   </nav>
 
-  <script src="app.js?v=910c1819"></script>
-  <script src="files.js?v=1"></script>
+  <script src="app.js?v=315c5c37"></script>
+  <script src="files.js?v=aded0442"></script>
 </body>
 </html>

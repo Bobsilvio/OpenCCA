@@ -13,8 +13,12 @@ json_header() {
     printf 'Content-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n\r\n'
 }
 
-json_ok()   { json_header; printf '{"ok":true,"message":"%s"}\n' "$1"; exit 0; }
-json_fail() { printf 'Status: %s\r\n' "$1"; json_header; printf '{"ok":false,"message":"%s"}\n' "$2"; exit 0; }
+# Results of actions also go to the notification log (LOG_ACTION is set once a
+# request has been accepted).
+LOG_ACTION=
+event() { [ -x /mnt/ffs/sbin/opencca_event.sh ] && /mnt/ffs/sbin/opencca_event.sh "$1" action "$2" >/dev/null 2>&1 </dev/null; }
+json_ok()   { [ -z "$LOG_ACTION" ] || event ok "$1"; json_header; printf '{"ok":true,"message":"%s"}\n' "$1"; exit 0; }
+json_fail() { [ -z "$LOG_ACTION" ] || event error "$2"; printf 'Status: %s\r\n' "$1"; json_header; printf '{"ok":false,"message":"%s"}\n' "$2"; exit 0; }
 
 usb_mounted() { grep -q " $USB " /proc/mounts; }
 
@@ -296,7 +300,8 @@ start_download() {
         json_fail "400 Bad Request" "Spazio insufficiente su USB (meno di 100 MB liberi)."
     fi
     # Launch in background
-    (do_download "$ID") &
+    ( if (do_download "$ID"); then L=ok; else L=error; fi
+      event "$L" "$(tail -n 1 "$F.log" 2>/dev/null)" ) &
     echo $! > "$F.pid"
     json_ok "Download avviato."
 }
@@ -455,6 +460,7 @@ case "$REQUEST_METHOD" in
         # Require confirmation header (same as recovery.cgi)
         CONFIRM="${HTTP_X_CONFIRM:-}"
         [ "$CONFIRM" != "1" ] && json_fail '400 Bad Request' 'Header di conferma mancante.'
+        LOG_ACTION=1
 
         case "${QUERY_STRING:-}" in
             action=download\&id=*)
