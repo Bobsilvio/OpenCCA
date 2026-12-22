@@ -72,8 +72,18 @@ if [ "$OPT_TEST" = 1 ]; then log "=== OpenCCA Test (nothing is installed) ==="; 
 
 # --- 1. Preconditions: only a safe overlay install, never a reformat --------
 . /etc/mgmtu_version 2>/dev/null
-[ "$MGMTU_HARDWARE" = CCA2_iMX6 ] && [ "$MGMTU_FIRMWARE" = GLIBC_2.8 ] \
-    || die 'Unsupported hardware; expected CCA2_iMX6 / GLIBC_2.8.'
+# OpenCCA ships only shell/CGI scripts, no compiled binaries, so it is not tied
+# to one CPU. Allow the hardware we have confirmed, always with GLIBC_2.8:
+#   CCA2_iMX6   - CCA2 (i.MX6, ARMv7), fully tested.
+#   GESBC_9G20  - older TigoBCC (Atmel AT91SAM9G20, ARMv5); accepted so OpenCCA
+#                 Test can run from RAM. Install stays gated by the firmware
+#                 check below (only 4.0.x-ct), since the overlay payload is -ct.
+case "$MGMTU_HARDWARE" in
+    CCA2_iMX6|GESBC_9G20) HW_OK=1 ;;
+    *) HW_OK=0 ;;
+esac
+{ [ "$HW_OK" = 1 ] && [ "$MGMTU_FIRMWARE" = GLIBC_2.8 ]; } \
+    || die "Unsupported hardware ($MGMTU_HARDWARE / $MGMTU_FIRMWARE); expected CCA2_iMX6 or GESBC_9G20 with GLIBC_2.8."
 # A test writes nothing to the flash, so the state of the flash does not matter.
 [ "$OPT_TEST" = 1 ] || grep -q 'ubi0:ffs /mnt/ffs ubifs rw,' /proc/mounts \
     || die '/mnt/ffs is not a writable UBIFS volume; use update_cca.py from a PC.'
