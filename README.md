@@ -229,7 +229,8 @@ Read this before exposing anything.
 
 ## Known limitations
 
-- Runs on a **CCA2** with base firmware **4.0.0 – 4.0.8** (verified on 4.0.0, 4.0.1 and 4.0.8; the bases in between are bracketed by those).
+- Runs on a **CCA2** (i.MX6) with base firmware **4.0.0 – 4.0.8** (verified on 4.0.0, 4.0.1 and 4.0.8; the bases in between are bracketed by those).
+- The older **TigoBCC** (`GESBC_9G20`, AT91SAM9G20) with firmware **4.0.8-nd** is supported too, but it is new: OpenCCA Test has run on it, a full install has not been confirmed yet.
 - Ports 80, 8080 and 8088 are plain HTTP; the manual dashboard upload and the recovery page have no
   signature check (use them on a trusted network only).
 - Add-on downloads are not signed yet.

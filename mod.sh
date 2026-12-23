@@ -75,9 +75,8 @@ if [ "$OPT_TEST" = 1 ]; then log "=== OpenCCA Test (nothing is installed) ==="; 
 # OpenCCA ships only shell/CGI scripts, no compiled binaries, so it is not tied
 # to one CPU. Allow the hardware we have confirmed, always with GLIBC_2.8:
 #   CCA2_iMX6   - CCA2 (i.MX6, ARMv7), fully tested.
-#   GESBC_9G20  - older TigoBCC (Atmel AT91SAM9G20, ARMv5); accepted so OpenCCA
-#                 Test can run from RAM. Install stays gated by the firmware
-#                 check below (only 4.0.x-ct), since the overlay payload is -ct.
+#   GESBC_9G20  - older TigoBCC (Atmel AT91SAM9G20, ARMv5), firmware 4.0.8-nd:
+#                 same Tigo scripts as 4.0.8-ct, only the compiled files differ.
 case "$MGMTU_HARDWARE" in
     CCA2_iMX6|GESBC_9G20) HW_OK=1 ;;
     *) HW_OK=0 ;;
@@ -112,18 +111,18 @@ state checking 'Looking for the latest OpenCCA release...'
 CURRENT=$(sed -n 's/^export TIGO_BUILD=//p' /mnt/ffs/mgmtu/res/version 2>/dev/null | head -n 1 | tr -cd 'A-Za-z0-9._-')
 log "current build: ${CURRENT:-unknown}"
 [ -n "$CURRENT" ] || die 'Cannot read the current firmware version.'
-# Supported -ct bases: the whole 4.0.0-ct .. 4.0.8-ct range. The overlay applier
+# Supported bases: 4.0.0-ct .. 4.0.8-ct, and 4.0.8-nd (TigoBCC). The overlay applier
 # re-checks the supported prefix list that travels in the package, so this is an
 # early guard.
 case "$CURRENT" in
-    4.0.[0-8]-ct|4.0.[0-8]-ct-[0-9]*) ;;
+    4.0.[0-8]-ct|4.0.[0-8]-ct-[0-9]*|4.0.8-nd) ;;
     *)
         if [ "$OPT_TEST" = 1 ]; then
             log "firmware $CURRENT has never been tried: good candidate for a test"
         elif [ "$ALLOW_UNTESTED" = 1 ]; then
             log "WARNING: untested firmware $CURRENT, continuing because ALLOW_UNTESTED=1"
         else
-            die "This installer supports a CCA running 4.0.0-ct .. 4.0.8-ct (found $CURRENT). Update it to a Tigo 4.0.x first."
+            die "This installer supports 4.0.0-ct .. 4.0.8-ct and 4.0.8-nd (found $CURRENT). Update it to a Tigo 4.0.x first."
         fi
         ;;
 esac
@@ -255,17 +254,18 @@ log "overlay $M_BUILD installed"
 state options 'Applying the chosen options...'
 APPLY=/mnt/ffs/sbin/cca_recovery_apply.sh
 
+# cca_recovery_apply.sh reads the hash from stdin, never from its arguments.
 set_root_pw() { # plaintext
-    hash=$(printf '%s' "$1" | cryptpw -m sha512 2>/dev/null) || hash=$(printf '%s' "$1" | cryptpw 2>/dev/null)
+    hash=$(printf '%s' "$1" | cryptpw -m sha512 2>/dev/null) || hash=$(printf '%s' "$1" | cryptpw -m md5 2>/dev/null)
     [ -n "$hash" ] || { log "cannot hash root password"; return 1; }
-    if [ -x "$APPLY" ]; then "$APPLY" root "$hash" >> "$LOG" 2>&1; return $?; fi
+    if [ -x "$APPLY" ]; then printf '%s\n' "$hash" | "$APPLY" root >> "$LOG" 2>&1; return $?; fi
     printf '%s\n' "root:$1" | chpasswd >> "$LOG" 2>&1
     sed -i "s#^root:[^:]*:#root:$hash:#" /mnt/ffs/etc/shadow 2>/dev/null
 }
 set_web_pw() { # plaintext
     hash=$(printf '%s' "$1" | cryptpw -m md5 2>/dev/null)
     [ -n "$hash" ] || { log "cannot hash web password"; return 1; }
-    if [ -x "$APPLY" ]; then "$APPLY" web "$hash" >> "$LOG" 2>&1; return $?; fi
+    if [ -x "$APPLY" ]; then printf '%s\n' "$hash" | "$APPLY" web >> "$LOG" 2>&1; return $?; fi
     sed -i "s#^/:Tigo:.*#/:Tigo:$hash#" /mnt/ffs/etc/httpd.conf 2>/dev/null
     [ -x /mnt/ffs/bin/copytoroot.sh ] && /mnt/ffs/bin/copytoroot.sh etc/httpd.conf >> "$LOG" 2>&1
 }

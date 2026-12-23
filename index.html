@@ -776,6 +776,7 @@ it: {
   di_services: 'Stato servizi',
   di_raw: 'Mostra dati grezzi (JSON)',
   fw_ok: 'Firmware {fw}: compatibile e testato.',
+  fw_ok_new: 'Firmware {fw} (TigoBCC): compatibile. Il supporto a questo modello è recente: se qualcosa non va, segnalalo su GitHub.',
   fw_warn: 'Firmware {fw}: mai provato (supportati 4.0.0–4.0.8). Vai avanti e, all’ultimo passo, scegli <strong>OpenCCA Test</strong>: gira solo in memoria e non installa nulla.',
   fw_continue: 'Continua',
   fw_bypass: 'Continua (a tuo rischio)',
@@ -960,6 +961,7 @@ en: {
   di_services: 'Service status',
   di_raw: 'Show raw data (JSON)',
   fw_ok: 'Firmware {fw}: compatible and tested.',
+  fw_ok_new: 'Firmware {fw} (TigoBCC): compatible. Support for this model is new: if something does not work, please report it on GitHub.',
   fw_warn: 'Firmware {fw}: never tried (supported 4.0.0–4.0.8). Go on and pick <strong>OpenCCA Test</strong> at the last step: it runs in memory only and installs nothing.',
   fw_continue: 'Continue',
   fw_bypass: 'Continue (at your own risk)',
@@ -1177,7 +1179,8 @@ var respBuffer = '', respReady = false, respResolve = null, respTimeout = null;
 var logLines = 0;
 var currentChoice = '', deviceIp = '', installing = false;
 var allowUntested = false;  /* set when the user bypasses the firmware check */
-var TESTED_FW = /^v?4\.0\.[0-8]-ct(-[0-9]+)?$/;  /* supported bases: 4.0.0-ct .. 4.0.8-ct */
+var TESTED_FW = /^v?(4\.0\.[0-8]-ct(-[0-9]+)?|4\.0\.8-nd)$/;  /* supported bases: 4.0.0-ct .. 4.0.8-ct, 4.0.8-nd (TigoBCC) */
+var NEW_MODEL_FW = /-nd$/;  /* supported, but few full installs so far: say so */
 var currentStep = 1;
 
 var preConnect  = document.getElementById('preConnect');
@@ -1564,7 +1567,7 @@ document.getElementById('btnDeviceInfo').addEventListener('click', function() {
   });
 });
 
-/* Firmware gate: 4.0.8-ct is the only tested base. Other builds can proceed
+/* Firmware gate: the bases in TESTED_FW go on. Other builds can proceed
    only through an explicit, at-your-own-risk bypass. */
 function showFwGate(fw) {
   var g = document.getElementById('fwGate'); if (!g) { advanceTo(2); return; }
@@ -1572,7 +1575,7 @@ function showFwGate(fw) {
   allowUntested = false;
   if (ok) {
     g.className = 'fw-gate ok show';
-    g.innerHTML = '<div class="fw-msg">' + t('fw_ok').replace('{fw}', esc(fw)) + '</div>' +
+    g.innerHTML = '<div class="fw-msg">' + t(NEW_MODEL_FW.test(fw) ? 'fw_ok_new' : 'fw_ok').replace('{fw}', esc(fw)) + '</div>' +
       '<button type="button" class="btn btn-g" onclick="continueFromFw(false)">' + t('fw_continue') + '</button>';
   } else {
     g.className = 'fw-gate warn show';
