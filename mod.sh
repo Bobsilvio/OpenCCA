@@ -147,9 +147,15 @@ state downloading "Downloading manifest for $TAG..."
 wget --no-check-certificate -q -T 30 -O "$WORK/manifest.txt" "$DL_BASE/$TAG/manifest.txt" 2>/dev/null || die 'Cannot download the manifest.'
 wget --no-check-certificate -q -T 30 -O "$WORK/manifest.txt.sig" "$DL_BASE/$TAG/manifest.txt.sig" 2>/dev/null || die 'Cannot download the signature.'
 [ "$(stat -c %s "$WORK/manifest.txt")" -le 4096 ] || die 'Manifest too large.'
-openssl dgst -sha256 -verify "$PUBKEY" -signature "$WORK/manifest.txt.sig" "$WORK/manifest.txt" 2>/dev/null \
-    | grep -qx 'Verified OK' || die 'Manifest signature is INVALID: release rejected.'
-log "manifest signature OK"
+SIG_OUT=$(openssl dgst -sha256 -verify "$PUBKEY" -signature "$WORK/manifest.txt.sig" "$WORK/manifest.txt" 2>&1)
+SIG_RC=$?
+if [ "$SIG_RC" = 0 ]; then
+    log "manifest signature OK"
+else
+    log "openssl exit=$SIG_RC: $SIG_OUT"
+    log "$(command -v openssl): $(openssl version 2>&1); manifest $(stat -c %s "$WORK/manifest.txt") bytes, signature $(stat -c %s "$WORK/manifest.txt.sig") bytes"
+    die 'Manifest signature is INVALID: release rejected.'
+fi
 
 [ "$(field format "$WORK/manifest.txt")" = 1 ] || die 'Unknown manifest format.'
 [ "$(field type "$WORK/manifest.txt")" = overlay ] || die 'Latest release is not an OpenCCA overlay.'
