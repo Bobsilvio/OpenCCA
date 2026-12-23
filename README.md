@@ -196,10 +196,14 @@ port 80. Every dashboard page shows a red warning until you change both defaults
 
 ## Updating
 
-From the dashboard: **Update → Check for updates** lists the signed releases newer than the installed
-one, shows the release notes, and installs the chosen one with an internal backup, **without
-reformatting** the flash, then reboots. If a safe overlay install is not possible, the installer
-refuses rather than reformatting. New releases appear on the
+From the dashboard: **Update → Check for updates** shows the newest signed release, if it is newer than
+the installed one, with its release notes. Every release is complete, so you can go straight to the
+newest one. The releases in between are listed by name under **Previous versions**: their details and
+signature are read only when you download one.
+
+An update adds the new OpenCCA files on top of the installed firmware, **without reformatting** the
+flash and without a reboot: when it is done, press **Done** to reload the page. If the package does not
+fit your CCA, the update is refused. All releases are on the
 [Releases](https://github.com/Bobsilvio/OpenCCA/releases) page.
 
 How a release is checked on the CCA:
