@@ -39,20 +39,63 @@ file_age() { # seconds since $1 changed
     echo $(( $(date +%s) - $(date -r "$1" +%s 2>/dev/null || echo 0) ))
 }
 
+# last_seen and daily from the index. With $1 = the day the last file read starts on
+# (first run, still going back in time): only the days after it, which are complete,
+# and the saved copy for the rest.
+hist_publish() {
+    LSEEN=$OC_DATA/last_seen.cache; DSAVED=$OC_DATA/daily_wh.cache
+    { [ -n "$1" ] && [ -f "$LSEEN" ]; } || LSEEN=/dev/null
+    { [ -n "$1" ] && [ -f "$DSAVED" ]; } || DSAVED=/dev/null
+    awk -v I="$HC/idx" '
+        FILENAME == I { split($0, a, ","); if (a[1] == "S" && a[3] > s[a[2]]) s[a[2]] = a[3]; next }
+        NF == 3 { if ($2 " " $3 > s[$1]) s[$1] = $2 " " $3 }
+        END { for (l in s) print l " " s[l] }' "$LSEEN" "$HC/idx" > "$HC/last_seen.new" && mv "$HC/last_seen.new" "$HC/last_seen" || return 1
+    # Merged with the per-day file kept by sbin/opencca_history.sh, which survives the
+    # datacleaner and a wipe of /mnt/ffs. Per day the larger value wins.
+    DAILYF=$OC_DATA/daily_panels.txt
+    [ -f "$DAILYF" ] || DAILYF=/dev/null
+    awk -F',' -v I="$HC/idx" -v from="$1" '
+        FILENAME != I { n = split($0, a, " "); if (n == 3) sv[a[1]] += a[3]; else if (n == 2 && a[2] + 0 > sv[a[1]] + 0) sv[a[1]] = a[2] + 0; next }
+        $1 == "D" && $2 > from { w = int($3 / 60); if (!($2 in sv) || w > sv[$2]) sv[$2] = w }
+        END { for (d in sv) printf "%s %d\n", d, sv[d] }' "$DAILYF" "$DSAVED" "$HC/idx" > "$HC/daily.new" && mv "$HC/daily.new" "$HC/daily" || return 1
+}
+
 hist_build() {
     [ -f "$HC/idx" ] || : > "$HC/idx"
     NICE=; nice -n 10 true 2>/dev/null && NICE='nice -n 10'
     TC=0; [ "$(printf abc | tail -c +3 2>/dev/null)" = c ] && TC=1
     set +f
+    # Newest file first, so today and the last days are ready long before the rest.
+    # Per file: bytes already read, size, day and time it starts, and the start of the
+    # file after it ("9999" = none), which is later than every row of this one.
     ls -ln /mnt/ffs/data/daqs_avg/*.csv 2>/dev/null | awk -v I="$HC/idx" '
         BEGIN { while ((getline l < I) > 0) { split(l, a, ","); if (a[1] == "F") o[a[2]] = a[3] } }
-        { n = $NF; sub(/.*\//, "", n); if ($5 + 0 > o[n] + 0) print o[n] + 0, $5, $NF }' > "$HC/todo"
+        { n = $NF; sub(/.*\//, "", n); f[++c] = $NF; sz[c] = $5; of[c] = o[n] + 0
+          st[c] = n ~ /^daqs\.[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9]-[0-9][0-9]-/ ? substr(n, 6, 10) " " substr(n, 17, 2) ":" substr(n, 20, 2) : "9999 -" }
+        END { nx = "9999 -"; for (i = c; i > 0; i--) { if (sz[i] > of[i]) print of[i], sz[i], st[i], nx, f[i]; nx = st[i] } }' > "$HC/todo"
     set -f
-    while read -r OFF SIZE F; do
+    PUB=0
+    while read -r OFF SIZE DAY0 _t NXD NXT F; do
         # the lock is gone when the test was ended
         [ -d "$HC/lock" ] || return 1
+        # The panel columns, written out as a sum and as one test per panel: a loop over
+        # the panels in every row took four times as long. A panel already seen after
+        # this file ends needs no test.
+        COLS=$(head -n 1 "$F" 2>/dev/null | awk -F',' -v I="$HC/idx" -v nx="$NXD $NXT" '
+            BEGIN { while ((getline l < I) > 0) { split(l, a, ","); if (a[1] == "S") seen[a[2]] = a[3] } }
+            { sub(/\r$/, "")
+              for (i = 1; i <= NF; i++) if ($i ~ /_Pin$/) {
+                  lb = $i; sub(/_Pin$/, "", lb); sub(/^LMU_/, "", lb)
+                  sep = "+"; if (++n % 16 == 0) sep = ";t+="
+                  p = p sep "$" i
+                  if (seen[lb] < nx) q = q "if($" i ">=5)L[" i "]=$1;"
+              }
+              if (q != "") q = "if(t>=5){" q "}"
+              print "t=0" p ";" q }')
+        [ -n "$COLS" ] || continue
         { head -n 1 "$F"; if [ $TC = 1 ]; then tail -c +$((OFF + 1)) "$F"; else cat "$F"; fi; } 2>/dev/null |
         $NICE awk -F',' -v I="$HC/idx" -v n="${F##*/}" -v off="$OFF" -v size="$SIZE" -v tc=$TC '
+            function day(k) { return substr(k, 1, 4) "-" substr(k, 6, 2) "-" substr(k, 9, 2) }
             BEGIN {
                 off += 0; size += 0; end = off; got = tc ? off : 0
                 while ((getline l < I) > 0) {
@@ -62,36 +105,36 @@ hist_build() {
                     else if (a[1] == "S") seen[a[2]] = a[3]
                 }
             }
-            NR == 1 { for (i = 1; i <= NF; i++) if ($i ~ /_Pin$/) { lb = $i; sub(/_Pin$/, "", lb); sub(/^LMU_/, "", lb); pc[++np] = i; pn[np] = lb }; next }
+            NR == 1 { for (i = 1; i <= NF; i++) if ($i ~ /_Pin$/) { lb = $i; sub(/_Pin$/, "", lb); sub(/^LMU_/, "", lb); pn[i] = lb }; next }
             {
                 got += length($0) + 1
                 if (got > size) exit        # written after we looked, or half a line
                 if (got <= off) next
                 end = got
                 if ($1 !~ /^[0-9][0-9][0-9][0-9]\/[0-9][0-9]\/[0-9][0-9] /) next
-                d = substr($1, 1, 4) "-" substr($1, 6, 2) "-" substr($1, 9, 2); m = substr($1, 12, 5)
-                t = 0
-                for (p = 1; p <= np; p++) { v = $(pc[p]) + 0; if (v > 0) t += v; if (v >= 5) last[p] = d " " m }
-                sum[d] += t; if (t0[d] == "") t0[d] = m; t1[d] = m
+                '"$COLS"'
+                k = substr($1, 1, 10)
+                S[k] += t; m = substr($1, 12, 5)
+                if (!(k in A) || m < A[k]) A[k] = m
+                if (m > Z[k]) Z[k] = m
             }
             END {
-                for (p in last) seen[pn[p]] = last[p]
+                for (k in S) {
+                    d = day(k); sum[d] += S[k]
+                    if (t0[d] == "" || A[k] < t0[d]) t0[d] = A[k]
+                    if (Z[k] > t1[d]) t1[d] = Z[k]
+                }
+                for (i in L) { v = day(L[i]) " " substr(L[i], 12, 5); if (v > seen[pn[i]]) seen[pn[i]] = v }
                 for (f in fl) print "F," f "," fl[f]
                 printf "F,%s,%d\n", n, end
                 for (d in sum) printf "D,%s,%.3f,%s,%s\n", d, sum[d], t0[d], t1[d]
-                for (l in seen) print "S," l "," seen[l]
+                for (l in seen) if (seen[l] != "") print "S," l "," seen[l]
             }' > "$HC/idx.new" && [ -s "$HC/idx.new" ] && mv "$HC/idx.new" "$HC/idx" || return 1
+        # first run: show what is complete so far, every few seconds
+        [ -f "$HC/done" ] || [ $(($(date +%s) - PUB)) -lt 4 ] || { hist_publish "$DAY0" || return 1; PUB=$(date +%s); }
     done < "$HC/todo"
 
-    awk -F',' '$1 == "S" { print $2 " " $3 }' "$HC/idx" > "$HC/last_seen.new" && mv "$HC/last_seen.new" "$HC/last_seen" || return 1
-    # Merged with the per-day file kept by sbin/opencca_history.sh, which survives the
-    # datacleaner and a wipe of /mnt/ffs. Per day the larger value wins.
-    DAILYF=$OC_DATA/daily_panels.txt
-    [ -f "$DAILYF" ] || DAILYF=/dev/null
-    awk -F',' -v DF="$DAILYF" '
-        FILENAME == DF { if (split($0, a, " ") == 3) sv[a[1]] += a[3]; next }
-        $1 == "D" { w = int($3 / 60); if (!($2 in sv) || w > sv[$2]) sv[$2] = w }
-        END { for (d in sv) printf "%s %d\n", d, sv[d] }' "$DAILYF" "$HC/idx" > "$HC/daily.new" && mv "$HC/daily.new" "$HC/daily" || return 1
+    hist_publish || return 1
     : > "$HC/done"
     # A copy that survives a reboot, shown while the index is built again.
     if [ "$(file_age "$OC_DATA/daily_wh.cache")" -ge 1800 ] || [ "$(file_age "$OC_DATA/last_seen.cache")" -ge 1800 ]; then
@@ -478,7 +521,7 @@ EOF
             WH=$(grep "^$DAY " "$CACHE" 2>/dev/null | awk '{print $2}')
             # no data for that day (before the history starts): null, not 0
             [ -z "$WH" ] && WH=null
-            [ $I -eq 0 ] && [ "$WH" = null ] && WH=0
+            [ $I -eq 0 ] && [ "$WH" = null ] && [ -z "$PENDING" ] && WH=0
             [ $FIRST -eq 0 ] && printf ','
             printf '%s' "$WH"
             FIRST=0

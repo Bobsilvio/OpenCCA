@@ -880,11 +880,16 @@
     if (n) {
       var sum = 0, have = 0;
       for (var i = 0; i < n; i++) { if (values[i] !== null) { sum += values[i]; have++; } }
-      S.todayWh = values[n - 1] || 0;
-      tween('today', S.todayWh / 1000, function (v) { setText('statToday', v.toFixed(1)); });
-      setText('weekTotal', fmtKwh(sum));
-      setText('weekAvg', have ? fmtKwh(sum / have) : '--');
-      if (n > 1 && values[n - 2] > 0) {
+      // while the CCA is still reading its history some days are missing: no
+      // number is better than one that is too low
+      var part = !!(data && data.pending);
+      if (values[n - 1] !== null || !part) {
+        S.todayWh = values[n - 1] || 0;
+        tween('today', S.todayWh / 1000, function (v) { setText('statToday', v.toFixed(1)); });
+      }
+      setText('weekTotal', part ? '--' : fmtKwh(sum));
+      setText('weekAvg', have && !part ? fmtKwh(sum / have) : '--');
+      if (values[n - 1] !== null && n > 1 && values[n - 2] > 0) {
         var d = Math.round((values[n - 1] / values[n - 2] - 1) * 100);
         setText('statTodaySub', (d >= 0 ? '+' : '') + d + '% ' + t('vs_yesterday'));
       } else {
@@ -1016,7 +1021,7 @@
       // spinner until there is something to show
       if (d && d.pending) {
         clearTimeout(S.weekRetry);
-        S.weekRetry = setTimeout(loadWeek, 5000);
+        S.weekRetry = setTimeout(loadWeek, 3000);
         if (!(d.values || []).some(function (v) { return v > 0; })) { return; }
       }
       $('weekSpin').hidden = true; renderWeek(d);
@@ -3303,9 +3308,7 @@
       var h = '';
       if (lead && r.newer) h += '<div class="upd-rel-eyebrow"><span class="upd-dot" aria-hidden="true"></span>' + t('upd_avail') + '</div>';
       h += '<div class="upd-rel-head">' + ver + '<span class="upd-chip ok"><span aria-hidden="true">&#10003;</span>' + t('upd_signed') + '</span></div>';
-      h += '<div class="upd-rel-meta"><span>' + t(r.type === 'patch' ? 'upd_patch' : 'upd_image') + '</span><span>' + fmtSize(r.size) + '</span>';
-      if (r.type === 'patch') h += '<span>' + t('upd_requires') + ' ' + esc(r.requires) + '</span>';
-      h += '</div>';
+      h += '<div class="upd-rel-meta">' + (r.type === 'image' ? '<span>' + t('upd_image') + '</span>' : '') + '<span>' + fmtSize(r.size) + '</span></div>';
       if (r.notes) h += '<p class="upd-rel-notes">' + esc(r.notes) + '</p>';
       h += '<button type="button" class="btn block upd-rel-cta ' + (lead ? 'primary' : 'accent') + '" data-tag="' + esc(r.tag) + '"' +
         (r.installable ? '' : ' disabled') + '>' + (r.installable ? '<span class="upd-ico" aria-hidden="true">&#8595;</span>' : '') +
@@ -3329,7 +3332,7 @@
       note('upd-check-msg', list.length ? '' : t('upd_none'));
       if (!list.length) return;
       box.appendChild(releaseRow(list[0], true));
-      var older = list.slice(1);
+      var older = d.older || [];
       if (!older.length) return;
       var tog = document.createElement('button');
       tog.type = 'button';
@@ -3339,7 +3342,14 @@
       var wrap = document.createElement('div');
       wrap.className = 'upd-older-list';
       wrap.hidden = true;
-      older.forEach(function (r) { wrap.appendChild(releaseRow(r)); });
+      // only the names: details and signature are read when one is downloaded
+      older.forEach(function (tag) {
+        var row = document.createElement('div');
+        row.className = 'upd-release';
+        row.innerHTML = '<div class="upd-rel-head"><span class="upd-rel-ver">' + esc(tag.replace(/^v/, '')) + '</span></div>' +
+          '<button type="button" class="btn block upd-rel-cta accent" data-tag="' + esc(tag) + '"><span class="upd-ico" aria-hidden="true">&#8595;</span><span>' + t('upd_fetch') + '</span></button>';
+        wrap.appendChild(row);
+      });
       tog.addEventListener('click', function () {
         var open = wrap.hidden;
         wrap.hidden = !open;
@@ -3353,7 +3363,7 @@
     function check() {
       note('upd-check-msg', t('upd_checking'));
       $('upd-check').disabled = true;
-      getJSON('?view=check').then(renderReleases).catch(function (e) { note('upd-check-msg', 'Error: ' + e, true); })
+      getJSON('?view=check').then(renderReleases).catch(function () { note('upd-check-msg', t('upd_check_failed'), true); })
         .then(function () { $('upd-check').disabled = false; });
     }
 
