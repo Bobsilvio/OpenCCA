@@ -160,7 +160,7 @@ report() {
             [ -e "$FFS/$f" ] && echo "already there: $f"
         done < "$TEST/etc/files.lst"
         echo "$n of $(grep -c . "$TEST/etc/files.lst") files are tracked by Tigo (must be 0)"
-        echo "iptables: $(yesno test -x /usr/sbin/iptables)  openssl: $(yesno command -v openssl)  cryptpw: $(yesno command -v cryptpw)"
+        echo "iptables: $(yesno [ -x /usr/sbin/iptables -o -x /mnt/ffs/iptables/sbin/iptables ])  openssl: $(yesno command -v openssl)  cryptpw: $(yesno command -v cryptpw)"
         grep -q '^www/mgmtu.js:' $BKP/checksums.txt 2>/dev/null && echo 'www/mgmtu.js is tracked by Tigo'
     fi
 
