@@ -7,9 +7,10 @@
 </div>
 
 <p align="center">
-  <b>The original Tigo CCA2 firmware, with extra features added.</b><br>
+  <b>The original Tigo CCA firmware, with extra features added.</b><br>
   Same vendor firmware (<b>any Tigo 4.0.0 – 4.0.8</b>) — nothing removed — plus a local dashboard,
   update control and recovery tools.<br>
+  Runs on the <b>CCA2</b> and, new, on the older <b>TigoBCC</b>.<br>
   Your panel data on your own network, without depending on the Tigo cloud.
 </p>
 
@@ -25,10 +26,28 @@
 > Installing custom firmware may void your warranty and, if done wrong, can leave the CCA unusable.
 > Read this page before you start, and keep the backups the tools make.
 
+## Supported devices
+
+| Device | Hardware name | Tigo firmware | OpenCCA Test | Full install |
+|---|---|---|---|---|
+| **CCA2** (NXP i.MX6) | `CCA2_iMX6` | `4.0.0-ct` – `4.0.8-ct` | ✅ | ✅ |
+| **TigoBCC** (Atmel AT91SAM9G20) | `GESBC_9G20` | `4.0.8-nd` | ✅ confirmed on a real device | 🆕 available, not yet confirmed on a real device |
+
+The installer recognizes the model and the firmware by itself, and stops if they are not supported.
+
+**If you have a TigoBCC**, start with [OpenCCA Test](#-opencca-test), which installs nothing. Before a
+full install, keep in mind that:
+
+- it has been checked only in simulation so far, and there is no uninstall procedure yet;
+- the original Tigo pages from the LAN and the Tailscale add-on are still untested on this model;
+- the processor is slower: after a restart the 7-day chart can take a few minutes to appear.
+
+If you try it, please tell us how it went in an [issue](https://github.com/Bobsilvio/OpenCCA/issues).
+
 ## What OpenCCA does
 
 OpenCCA runs on top of the vendor firmware already on the device — any Tigo base from **4.0.0-ct to
-4.0.8-ct** — and adds:
+4.0.8-ct**, or **4.0.8-nd** on the TigoBCC — and adds:
 
 | Feature | Where | What it gives you |
 |---|---|---|
@@ -84,7 +103,8 @@ key on your CCA is left untouched.
 
 A few basics that avoid most mistakes.
 
-- **Hardware:** NXP i.MX6 (ARM), Linux, BusyBox. Model `CCA2_iMX6`.
+- **Hardware:** NXP i.MX6 (model `CCA2_iMX6`) or, on the older TigoBCC, Atmel AT91SAM9G20 (model
+  `GESBC_9G20`). Both are ARM with Linux and BusyBox.
 - **Firmware image:** a `.img` is the full contents of the application layer (`/mnt/ffs`). It never
   touches the bootloader, kernel or base system.
 - **Nightly integrity check:** every night the CCA compares the installed files with a stored
@@ -94,8 +114,9 @@ A few basics that avoid most mistakes.
   not the vendor firmware.
 
 OpenCCA installs as a small **overlay** on top of the Tigo firmware already on the device — any base
-from **`4.0.0-ct` to `4.0.8-ct`** — without replacing it. Overlay releases are numbered
-**`4.0.8-ct-N`** (`-ct-1`, `-ct-2`, …); that number is the OpenCCA build, not the base it runs on.
+from **`4.0.0-ct` to `4.0.8-ct`**, or **`4.0.8-nd`** on the TigoBCC — without replacing it. Overlay
+releases are numbered **`4.0.8-ct-N`** (`-ct-1`, `-ct-2`, …); that number is the OpenCCA build, not the
+base it runs on, and the same release is used on both models.
 Support for a newer Tigo base is added after it is tested.
 
 ## The dashboard
@@ -230,7 +251,8 @@ Read this before exposing anything.
 ## Known limitations
 
 - Runs on a **CCA2** (i.MX6) with base firmware **4.0.0 – 4.0.8** (verified on 4.0.0, 4.0.1 and 4.0.8; the bases in between are bracketed by those).
-- The older **TigoBCC** (`GESBC_9G20`, AT91SAM9G20) with firmware **4.0.8-nd** is supported too, but it is new: OpenCCA Test has run on it, a full install has not been confirmed yet.
+- Support for the older **TigoBCC** with firmware **4.0.8-nd** is new: see
+  [Supported devices](#supported-devices) for what has been tried and what has not.
 - Ports 80, 8080 and 8088 are plain HTTP; the manual dashboard upload and the recovery page have no
   signature check (use them on a trusted network only).
 - Add-on downloads are not signed yet.
@@ -247,7 +269,7 @@ you.
 
 ## Legal basis
 
-OpenCCA is an **independent project** meant for the **owner** of a Tigo CCA2, to make it interoperate
+OpenCCA is an **independent project** meant for the **owner** of a Tigo CCA, to make it interoperate
 with their **own** software — reading the gateway's data into Home Assistant through the
 [tigosolar-local](https://github.com/Bobsilvio) integration — not to infringe anyone's rights. It is
 not affiliated with, authorized or endorsed by Tigo Energy.
