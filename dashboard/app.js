@@ -67,8 +67,21 @@
 
   /* ---------- API -------------------------------------------------------- */
 
+  // On a slow CCA an answer can take longer than the polling interval. Asking
+  // again meanwhile only adds load, so callers share the request in progress.
+  var inFlight = {};
   function api(view, extra, path) {
     if (DEMO) { return Promise.resolve(demoData(view, extra)); }
+    var key = (path || CFG.api) + '|' + view + '|' + (extra || '');
+    if (!inFlight[key]) {
+      var end = function () { delete inFlight[key]; };
+      inFlight[key] = apiText(view, extra, path);
+      inFlight[key].then(end, end);
+    }
+    // parsed for each caller: nobody gets an object that another one changes
+    return inFlight[key].then(function (s) { return JSON.parse(s); });
+  }
+  function apiText(view, extra, path) {
     var ctl = window.AbortController ? new AbortController() : null;
     var timer = ctl ? setTimeout(function () { ctl.abort(); }, CFG.timeout) : null;
     var url = (path || CFG.api) + '?view=' + encodeURIComponent(view);
@@ -77,9 +90,12 @@
       cache: 'no-store',
       signal: ctl ? ctl.signal : undefined
     }).then(function (r) {
-      if (timer) { clearTimeout(timer); }
       if (!r.ok) { throw new Error('HTTP ' + r.status); }
-      return r.json();
+      return r.text();
+    }).then(function (s) {
+      // only now: an answer that stops halfway must time out too
+      if (timer) { clearTimeout(timer); }
+      return s;
     }, function (e) {
       if (timer) { clearTimeout(timer); }
       throw e;
@@ -121,7 +137,7 @@
   // running, an error to anyone who has not been told yet. store('sysbk') holds
   // 'running', or the time stamp of the last result handled.
   var sysbkIv = null;
-  function sysbkBanner(txt) {
+  function sysbkBanner() {
     var b = $('sysbk-banner');
     if (!b) {
       b = document.createElement('div');
@@ -133,7 +149,7 @@
       m.insertBefore(b, m.firstChild);
     }
     b.querySelector('b').textContent = t('sysbk_running');
-    b.querySelector('.upd-banner-txt span').textContent = txt || t('sysbk_wait');
+    b.querySelector('.upd-banner-txt span').textContent = t('sysbk_wait');
   }
   function sysbkClear() { var b = $('sysbk-banner'); if (b && b.parentNode) { b.parentNode.removeChild(b); } }
   function sysbkStop() { if (sysbkIv) { clearInterval(sysbkIv); sysbkIv = null; } }
@@ -141,7 +157,7 @@
     if (sysbkIv || DEMO) { return; }
     function tick() {
       api('sysbackup').then(function (d) {
-        if (d && d.state === 'running') { store('sysbk', 'running'); sysbkBanner(d.msg || ''); return; }
+        if (d && d.state === 'running') { store('sysbk', 'running'); sysbkBanner(); return; }
         sysbkStop(); sysbkClear();
         if (!d || (d.state !== 'done' && d.state !== 'error')) { return; }
         var seen = store('sysbk'), stamp = String(d.ts || '');
@@ -995,7 +1011,16 @@
   }
 
   function loadWeek() {
-    return api('chart').then(function (d) { $('weekSpin').hidden = true; renderWeek(d); }).catch(function () {
+    return api('chart').then(function (d) {
+      // the CCA is still reading its history: ask again soon, and keep the
+      // spinner until there is something to show
+      if (d && d.pending) {
+        clearTimeout(S.weekRetry);
+        S.weekRetry = setTimeout(loadWeek, 5000);
+        if (!(d.values || []).some(function (v) { return v > 0; })) { return; }
+      }
+      $('weekSpin').hidden = true; renderWeek(d);
+    }).catch(function () {
       $('weekSpin').hidden = true;
       if (!S.charts.week) {
         $('weekBox').hidden = true;
@@ -1143,6 +1168,9 @@
 
   function loadHistDates() {
     api('history').then(function (d) {
+      if (d && d.pending) { setTimeout(loadHistDates, 5000); }
+      // the list is being used: do not rebuild it under the user
+      if (S.histDate) { return; }
       S.histDates = (d && d.dates) || [];
       var sel = $('histDateSel');
       if (!sel) { return; }
@@ -3172,13 +3200,14 @@
     function closeInst() {
       var v = $('inst-view'); if (v) v.hidden = true;
       instOpen = false; instStepCur = null; instTag = null; instPatched = false;
-      instOverlay(false);
+      instOverlay(true);
       instProgress(0, 0);
       document.body.classList.remove('inst-lock');
       if (instIv) { clearInterval(instIv); instIv = null; }
       if (pingIv) { clearInterval(pingIv); pingIv = null; }
     }
-    // An overlay update has no backup or reboot step: hide those two.
+    // An overlay update has no backup or reboot step: hide those two. It is the
+    // normal case, so the page starts that way; only a full image shows them.
     function instOverlay(on) {
       var ol = $('inst-steps'); if (ol) ol.classList.toggle('overlay', on);
     }
@@ -3349,6 +3378,7 @@
       if (ph === 'idle' || ph === 'refused') { return; }
       if (ph === 'booted' && doneSeen(d.id)) { return; }
       openInst(d.build || '');
+      instOverlay(false);
       if (ph === 'error') { instMsg(d.msg, true); }
       else if (ph === 'booted') { try { sessionStorage.removeItem(RB_KEY); } catch (e) { } instStep('done'); instMsg(d.msg); $('upd-install-msg').className = 'inst-msg ok'; }
       else { instStep(PH_STEP[ph] || instStepCur || 'verify'); if (BUSY_INS[ph]) { instWorking(d.msg); } else { instMsg(d.msg); } }
@@ -3365,15 +3395,23 @@
       if (BUSY_INS[ph] && ph !== 'rebooting') schedule(3000);
     }
 
+    // The updater's own messages are in Italian: say the same in the page language.
+    function updText(s) {
+      if (s.phase === 'downloading') { return t(s.total > 0 ? 'upd_st_download' : 'upd_st_manifest'); }
+      if (s.phase === 'verifying') { return t('upd_st_verify'); }
+      return t('upd_st_apply', (s.tag || '').replace(/^v/, ''));
+    }
+
     function refresh() {
       getJSON('?view=status').then(function (s) {
         $('upd-current').textContent = s.current || '?';
         if (BUSY_UPD[s.phase]) {
           openInst((s.tag || '').replace(/^v/, ''));
           instStep(s.phase === 'downloading' ? 'download' : (s.phase === 'verifying' ? 'verify' : 'install'));
-          instWorking(s.message);
+          instOverlay(s.type !== 'image');
+          instWorking(updText(s));
           // Applying cannot be cancelled: only an overlay gets here.
-          if (s.phase === 'applying') { instOverlay(true); $('upd-discard').hidden = true; }
+          if (s.phase === 'applying') { $('upd-discard').hidden = true; }
           var dl = s.phase === 'downloading' && s.total > 0;
           instProgress(dl ? s.got : 0, dl ? s.total : 0);
           schedule(dl ? 1000 : 2000); return null;

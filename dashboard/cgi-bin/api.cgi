@@ -25,6 +25,100 @@ if [ -n "${OPENCCA_TEST:-}" ]; then
     TEST=true
 fi
 
+# History index. The per-minute files in daqs_avg can add up to 10 MB: reading them
+# all for every page took minutes on the older CCAs, and the browser gave up and
+# asked again. Now one background job reads only what was added since the last time
+# and keeps the totals in RAM; the pages never wait for it more than a few seconds.
+#   idx        F,file,bytes read   D,day,sum of W,first time,last time   S,panel,last output
+#   last_seen  "PANEL YYYY-MM-DD HH:MM"      daily  "YYYY-MM-DD WH"      done  finished once
+HC=/tmp/opencca-hist
+$TEST && HC=$OC_DATA/hist
+
+file_age() { # seconds since $1 changed
+    [ -e "$1" ] || { echo 999999; return; }
+    echo $(( $(date +%s) - $(date -r "$1" +%s 2>/dev/null || echo 0) ))
+}
+
+hist_build() {
+    [ -f "$HC/idx" ] || : > "$HC/idx"
+    NICE=; nice -n 10 true 2>/dev/null && NICE='nice -n 10'
+    TC=0; [ "$(printf abc | tail -c +3 2>/dev/null)" = c ] && TC=1
+    set +f
+    ls -ln /mnt/ffs/data/daqs_avg/*.csv 2>/dev/null | awk -v I="$HC/idx" '
+        BEGIN { while ((getline l < I) > 0) { split(l, a, ","); if (a[1] == "F") o[a[2]] = a[3] } }
+        { n = $NF; sub(/.*\//, "", n); if ($5 + 0 > o[n] + 0) print o[n] + 0, $5, $NF }' > "$HC/todo"
+    set -f
+    while read -r OFF SIZE F; do
+        # the lock is gone when the test was ended
+        [ -d "$HC/lock" ] || return 1
+        { head -n 1 "$F"; if [ $TC = 1 ]; then tail -c +$((OFF + 1)) "$F"; else cat "$F"; fi; } 2>/dev/null |
+        $NICE awk -F',' -v I="$HC/idx" -v n="${F##*/}" -v off="$OFF" -v size="$SIZE" -v tc=$TC '
+            BEGIN {
+                off += 0; size += 0; end = off; got = tc ? off : 0
+                while ((getline l < I) > 0) {
+                    split(l, a, ",")
+                    if (a[1] == "F") { if (a[2] != n) fl[a[2]] = a[3] }
+                    else if (a[1] == "D") { sum[a[2]] = a[3]; t0[a[2]] = a[4]; t1[a[2]] = a[5] }
+                    else if (a[1] == "S") seen[a[2]] = a[3]
+                }
+            }
+            NR == 1 { for (i = 1; i <= NF; i++) if ($i ~ /_Pin$/) { lb = $i; sub(/_Pin$/, "", lb); sub(/^LMU_/, "", lb); pc[++np] = i; pn[np] = lb }; next }
+            {
+                got += length($0) + 1
+                if (got > size) exit        # written after we looked, or half a line
+                if (got <= off) next
+                end = got
+                if ($1 !~ /^[0-9][0-9][0-9][0-9]\/[0-9][0-9]\/[0-9][0-9] /) next
+                d = substr($1, 1, 4) "-" substr($1, 6, 2) "-" substr($1, 9, 2); m = substr($1, 12, 5)
+                t = 0
+                for (p = 1; p <= np; p++) { v = $(pc[p]) + 0; if (v > 0) t += v; if (v >= 5) last[p] = d " " m }
+                sum[d] += t; if (t0[d] == "") t0[d] = m; t1[d] = m
+            }
+            END {
+                for (p in last) seen[pn[p]] = last[p]
+                for (f in fl) print "F," f "," fl[f]
+                printf "F,%s,%d\n", n, end
+                for (d in sum) printf "D,%s,%.3f,%s,%s\n", d, sum[d], t0[d], t1[d]
+                for (l in seen) print "S," l "," seen[l]
+            }' > "$HC/idx.new" && [ -s "$HC/idx.new" ] && mv "$HC/idx.new" "$HC/idx" || return 1
+    done < "$HC/todo"
+
+    awk -F',' '$1 == "S" { print $2 " " $3 }' "$HC/idx" > "$HC/last_seen.new" && mv "$HC/last_seen.new" "$HC/last_seen" || return 1
+    # Merged with the per-day file kept by sbin/opencca_history.sh, which survives the
+    # datacleaner and a wipe of /mnt/ffs. Per day the larger value wins.
+    DAILYF=$OC_DATA/daily_panels.txt
+    [ -f "$DAILYF" ] || DAILYF=/dev/null
+    awk -F',' -v DF="$DAILYF" '
+        FILENAME == DF { if (split($0, a, " ") == 3) sv[a[1]] += a[3]; next }
+        $1 == "D" { w = int($3 / 60); if (!($2 in sv) || w > sv[$2]) sv[$2] = w }
+        END { for (d in sv) printf "%s %d\n", d, sv[d] }' "$DAILYF" "$HC/idx" > "$HC/daily.new" && mv "$HC/daily.new" "$HC/daily" || return 1
+    : > "$HC/done"
+    # A copy that survives a reboot, shown while the index is built again.
+    if [ "$(file_age "$OC_DATA/daily_wh.cache")" -ge 1800 ] || [ "$(file_age "$OC_DATA/last_seen.cache")" -ge 1800 ]; then
+        cp "$HC/daily" "$OC_DATA/daily_wh.cache.tmp" && mv "$OC_DATA/daily_wh.cache.tmp" "$OC_DATA/daily_wh.cache"
+        cp "$HC/last_seen" "$OC_DATA/last_seen.cache.tmp" && mv "$OC_DATA/last_seen.cache.tmp" "$OC_DATA/last_seen.cache"
+    fi
+}
+
+# Bring the index up to date in the background, one job at a time.
+hist_start() {
+    [ "$(file_age "$HC/done")" -ge 60 ] || return 0
+    mkdir -p "$HC" "$OC_DATA" 2>/dev/null
+    if ! mkdir "$HC/lock" 2>/dev/null; then
+        _p=$(cat "$HC/lock/pid" 2>/dev/null); _a=$(file_age "$HC/lock")
+        [ "$_a" -lt 5 ] && return 0
+        [ -n "$_p" ] && kill -0 "$_p" 2>/dev/null && [ "$_a" -lt 3600 ] && return 0
+        rm -rf "$HC/lock"; mkdir "$HC/lock" 2>/dev/null || return 0
+    fi
+    ( hist_build; rm -rf "$HC/lock" ) >/dev/null 2>&1 </dev/null &
+    echo $! > "$HC/lock/pid"
+}
+
+hist_fresh() { [ "$(file_age "$HC/done")" -lt 300 ]; }
+hist_wait() { _n=0; until hist_fresh; do [ $_n -lt 3 ] || return 1; sleep 1; _n=$((_n + 1)); done; }
+# First and last time with data today: "HH:MM HH:MM".
+hist_sun() { [ -f "$HC/done" ] && awk -F',' -v d="$(date '+%Y-%m-%d')" '$1 == "D" && $2 == d { print $4 " " $5 }' "$HC/idx" 2>/dev/null; }
+
 default_hash() {
     awk -F: -v k="$1" '$1 == k { print $2; exit }' "$RECOVERY_DEFAULTS" 2>/dev/null
 }
@@ -188,6 +282,7 @@ GET)
         ;;
 
     status)
+        hist_start
         WORK=$(mktemp -d /tmp/opencca-diag.XXXXXX) || { printf '{"error":"tmpdir"}\n'; exit 1; }
         trap "rm -rf '$WORK'" EXIT
 
@@ -263,19 +358,9 @@ GET)
         TELNET_BOOT="false"
         grep -q '@reboot.*telnetd' /mnt/ffs/etc/crontabs/root 2>/dev/null && TELNET_BOOT="true"
 
-        AVGDIR="/mnt/ffs/data/daqs_avg"
-        TODAY=$(date '+%Y/%m/%d')
         SUNRISE="" ; SUNSET=""
-        set +f
-        SUNDATA=$(awk -F',' -v today="$TODAY" '
-            FNR==1{next}
-            substr($1,1,10)==today{
-                t=substr($1,12,5)
-                if(rise=="")rise=t; set_=t
-            }
-            END{if(rise!="")printf "%s %s",rise,set_}
-        ' "$AVGDIR"/*.csv 2>/dev/null)
-        set -f
+        hist_wait
+        SUNDATA=$(hist_sun)
         if [ -n "$SUNDATA" ]; then
             SUNRISE=$(echo "$SUNDATA" | awk '{print $1}')
             SUNSET=$(echo "$SUNDATA" | awk '{print $2}')
@@ -294,29 +379,20 @@ EOF
         if [ -z "$LATEST" ]; then
             printf '{"panels":[]}\n'
         else
-            # Last minute each panel produced (Pin >= 5 W), from the per-minute
-            # history. Lets the dashboard tell a panel that died days ago from
-            # ones that are only asleep for the night. Cached for 5 minutes.
-            SEEN="$OC_DATA/last_seen.cache"
-            mkdir -p "$OC_DATA" 2>/dev/null
-            SAGE=999
-            [ -f "$SEEN" ] && SAGE=$(( $(date +%s) - $(date -r "$SEEN" +%s 2>/dev/null || echo 0) ))
-            if [ "$SAGE" -ge 300 ]; then
-                set +f
-                awk -F',' '
-                    FNR==1 { split("",pc); for(i=1;i<=NF;i++) if($i ~ /_Pin$/) { n=$i; sub(/_Pin$/,"",n); sub(/^LMU_/,"",n); pc[i]=n }; next }
-                    { for(i in pc) if(($i+0) >= 5) last[pc[i]]=$1 }
-                    END { for(n in last) { d=last[n]; gsub(/\//,"-",d); print n " " substr(d,1,16) } }
-                ' /mnt/ffs/data/daqs_avg/*.csv 2>/dev/null > "$SEEN.tmp" && mv "$SEEN.tmp" "$SEEN"
-                set -f
-            fi
-            [ -f "$SEEN" ] || : > "$SEEN"
+            # Last minute each panel produced (Pin >= 5 W), from the history index.
+            # Lets the dashboard tell a panel that died days ago from ones that
+            # are only asleep for the night. No waiting: at worst it is a bit old.
+            hist_start
+            SEEN="$HC/last_seen"
+            [ -f "$SEEN" ] || SEEN="$OC_DATA/last_seen.cache"
+            [ -f "$SEEN" ] || SEEN=/dev/null
             # Every optimizer in the site layout. The CCA drops an optimizer
             # from the CSV header once it stops answering, so without this a
             # dead panel would vanish from the dashboard instead of showing.
             SYSCFG=/mnt/ffs/mgmtu/conf/sysconfig.xml
             [ -f "$SYSCFG" ] || SYSCFG=/dev/null
-            awk -F',' -v SEENF="$SEEN" -v CFGF="$SYSCFG" '
+            # Header and last line only: the file grows to 500 KB.
+            { head -n 1 "$LATEST"; tail -n 1 "$LATEST"; } | awk -F',' -v SEENF="$SEEN" -v CFGF="$SYSCFG" '
             FILENAME == SEENF { k = $0; sub(/ .*/, "", k); v = $0; sub(/^[^ ]* /, "", v); seen[k] = v; next }
             FILENAME == CFGF {
                 if ($0 ~ /<Module / && match($0, /Data="[^"]*"/)) {
@@ -327,7 +403,8 @@ EOF
                 }
                 next
             }
-            FNR==1 {
+            !hdr {
+                hdr=1
                 for(i=1;i<=NF;i++) {
                     h[i]=$i
                     if($i ~ /_Pin$/) pin[++np]=i
@@ -376,34 +453,15 @@ EOF
                     sep=","
                 }
                 printf "]}\n"
-            }' "$SEEN" "$SYSCFG" "$LATEST"
+            }' "$SEEN" "$SYSCFG" -
         fi
         ;;
 
     chart)
-        CACHE="$OC_DATA/daily_wh.cache"
-        STALE=300
-        mkdir -p "$OC_DATA" 2>/dev/null
-        REGEN=1
-        if [ -f "$CACHE" ]; then
-            AGE=$(( $(date +%s) - $(date -r "$CACHE" +%s 2>/dev/null || echo 0) ))
-            [ "$AGE" -lt "$STALE" ] && REGEN=0
-        fi
-        if [ "$REGEN" -eq 1 ]; then
-            set +f
-            # Per-minute history (about three weeks at most) merged with the
-            # per-day file kept by sbin/opencca_history.sh, which survives the
-            # datacleaner and a wipe of /mnt/ffs. Per day the larger value wins.
-            DAILYF=$OC_DATA/daily_panels.txt
-            [ -f "$DAILYF" ] || DAILYF=/dev/null
-            awk -F',' -v DF="$DAILYF" '
-                FILENAME==DF{if(split($0,a," ")==3)sv[a[1]]+=a[3];next}
-                FNR==1{split("",pci);npc=0;for(i=1;i<=NF;i++)if($i~/_Pin$/)pci[++npc]=i;next}
-                {d=substr($1,1,10);gsub(/\//,"-",d);t=0;for(p=1;p<=npc;p++){v=$(pci[p])+0;if(v>0)t+=v}day[d]+=t}
-                END{for(d in day){w=int(day[d]/60);if(w>sv[d])sv[d]=w}for(d in sv)printf "%s %d\n",d,sv[d]}
-            ' "$DAILYF" /mnt/ffs/data/daqs_avg/*.csv 2>/dev/null > "$CACHE.tmp" && mv "$CACHE.tmp" "$CACHE"
-            set -f
-        fi
+        hist_start
+        PENDING=; hist_wait || PENDING=',"pending":true'
+        CACHE="$HC/daily"
+        [ -f "$CACHE" ] || CACHE="$OC_DATA/daily_wh.cache"
         NOW=$(date +%s)
         printf '{"labels":['
         FIRST=1
@@ -425,7 +483,7 @@ EOF
             printf '%s' "$WH"
             FIRST=0
         done
-        printf '],"period":"Last 7 days"}\n'
+        printf '],"period":"Last 7 days"%s}\n' "$PENDING"
         ;;
 
     services)
@@ -465,9 +523,11 @@ EOF
         TIME=$(printf '%s' "${QUERY_STRING:-}" | sed -n 's/.*time=\([0-9:]*\).*/\1/p')
 
         if [ -z "$DATE" ]; then
-            set +f
-            DATES=$(awk -F',' 'FNR==1{next}{d=substr($1,1,10);gsub(/\//,"-",d);a[d]=1}END{for(d in a)print d}' "$AVGDIR"/*.csv 2>/dev/null | sort -u)
-            set -f
+            hist_start
+            PENDING=; hist_wait || PENDING=',"pending":true'
+            # still building for the first time: the days of the saved copy
+            if [ -f "$HC/done" ]; then DATES=$(awk -F',' '$1 == "D" { print $2 }' "$HC/idx" | sort)
+            else DATES=$(cut -d' ' -f1 "$OC_DATA/daily_wh.cache" 2>/dev/null | sort); fi
             printf '{"dates":['
             FIRST=1
             for D in $DATES; do
@@ -475,7 +535,7 @@ EOF
                 printf '"%s"' "$D"
                 FIRST=0
             done
-            printf ']}\n'
+            printf ']%s}\n' "$PENDING"
         elif [ -z "$TIME" ]; then
             DATESL=$(echo "$DATE" | sed 's/-/\//g')
             set +f
@@ -730,16 +790,8 @@ EOF
         fi
         _ep_mode=$(cat /tmp/ecopush.mode 2>/dev/null)
         [ -z "$_ep_mode" ] && _ep_mode="unknown"
-        AVGDIR="/mnt/ffs/data/daqs_avg"
-        TODAY=$(date '+%Y/%m/%d')
-        _EP_SUN=$(awk -F',' -v today="$TODAY" '
-            FNR==1{next}
-            substr($1,1,10)==today{
-                t=substr($1,12,5)
-                if(rise=="")rise=t; set_=t
-            }
-            END{if(rise!="")printf "%s %s",rise,set_}
-        ' "$AVGDIR"/*.csv 2>/dev/null)
+        hist_start; hist_wait
+        _EP_SUN=$(hist_sun)
         _EP_RISE=$(echo "$_EP_SUN" | awk '{print $1}')
         _EP_SET=$(echo "$_EP_SUN" | awk '{print $2}')
         printf '{"enabled":%s,"day_freq":%s,"night_freq":%s,"mode":"%s","sunrise":"%s","sunset":"%s"}\n' \
