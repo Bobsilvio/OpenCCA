@@ -1347,7 +1347,11 @@ var TIGO_FILTERS = [
   { namePrefix: '04C05B' }
 ];
 
-btnScan.addEventListener('click', function() { scanForCca(false); });
+// The scan lists every nearby Bluetooth device (no filters): old/odd CCAs
+// advertise a malformed packet that name/manufacturer filters miss, so the
+// unit would not show up otherwise. Pick the one named after the CCA serial
+// number (starts with 04C05B).
+btnScan.addEventListener('click', function() { scanForCca(true); });
 btnScanAll.addEventListener('click', function() { scanForCca(true); });
 
 function scanForCca(all) {
@@ -1384,10 +1388,7 @@ function scanForCca(all) {
     if (err.name === 'NotFoundError') {
       log(t('log_scan_cancel'), 'warn');
     } else { log('Error: ' + ((err && err.message) || err), 'err'); }
-    // On any failed scan/connect, reveal the "Scan all" (acceptAllDevices)
-    // fallback: it lists every nearby device so the CCA can be picked by hand
-    // even when its advertisement is too malformed for the filters to match.
-    btnScanAll.classList.remove('hidden');
+    // The scan already lists every device, so there is no separate fallback.
   }).finally(function() {
     var accepted = document.getElementById('discAccept').checked;
     btnScan.disabled = !accepted;
