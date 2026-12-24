@@ -791,6 +791,7 @@ it: {
   btn_change_pwd: 'Modifica password',
   ssh_ok_msg: 'SSH attivo e in ascolto sulla porta 22. Puoi collegarti: <code style="color:var(--green)">ssh root@{host}</code>',
   ssh_fail_msg: 'SSH non risulta attivo. Riprova; se continua a fallire, riavvia il CCA.',
+  ssh_pid_msg: 'Il servizio SSH è avviato, ma non ho potuto confermare che la porta 22 sia in ascolto. Prova a collegarti: <code style="color:var(--green)">ssh root@{host}</code>',
   ssh_retry: 'Riprova',
   step_web_title: '4. Password pannello Tigo',
   step_web_note: 'Password del pannello web Tigo (porta 80). Utente <code style="color:var(--amber)">Tigo</code>, default <code style="color:var(--amber)">$olar</code>. Lascia com\'è e premi Continua, oppure impostane una nuova.',
@@ -880,6 +881,7 @@ it: {
   log_ssh_start: 'Abilitazione SSH...',
   log_ssh_ok: 'SSH abilitato e verificato (porta 22)',
   log_ssh_fail: 'SSH non verificato:',
+  log_ssh_pid: 'SSH avviato, ma non ho potuto verificare la porta 22 (strumenti di rete assenti).',
   log_pwd_start: 'Impostazione password root...',
   log_pwd_ok: 'Password root impostata',
   log_pwd_keep: 'Password root lasciata al default',
@@ -976,6 +978,7 @@ en: {
   btn_change_pwd: 'Change password',
   ssh_ok_msg: 'SSH is up and listening on port 22. You can connect: <code style="color:var(--green)">ssh root@{host}</code>',
   ssh_fail_msg: 'SSH does not appear to be up. Try again; if it keeps failing, reboot the CCA.',
+  ssh_pid_msg: 'The SSH service is running, but I could not confirm that port 22 is listening. Try connecting: <code style="color:var(--green)">ssh root@{host}</code>',
   ssh_retry: 'Try again',
   step_web_title: '4. Tigo panel password',
   step_web_note: 'Tigo web panel password (port 80). User <code style="color:var(--amber)">Tigo</code>, default <code style="color:var(--amber)">$olar</code>. Leave it as is and press Continue, or set a new one.',
@@ -1065,6 +1068,7 @@ en: {
   log_ssh_start: 'Enabling SSH...',
   log_ssh_ok: 'SSH enabled and verified (port 22)',
   log_ssh_fail: 'SSH not verified:',
+  log_ssh_pid: 'SSH started, but port 22 could not be verified (no network tools).',
   log_pwd_start: 'Setting root password...',
   log_pwd_ok: 'Root password set',
   log_pwd_keep: 'Root password left at default',
@@ -1591,12 +1595,12 @@ function continueFromFw(bypass) {
 }
 
 /* After enabling SSH: confirm it is really up before letting the user continue. */
-function showSshGate(ok) {
-  var g = document.getElementById('sshGate'); if (!g) { if (ok) advanceTo(3); return; }
-  if (ok) {
+function showSshGate(ok, pidOnly) {
+  var g = document.getElementById('sshGate'); if (!g) { if (ok || pidOnly) advanceTo(3); return; }
+  if (ok || pidOnly) {
     var host = deviceIp || 'IP-del-CCA';
-    g.className = 'fw-gate ok show';
-    g.innerHTML = '<div class="fw-msg">' + t('ssh_ok_msg').replace('{host}', esc(host)) + '</div>' +
+    g.className = 'fw-gate ' + (ok ? 'ok' : 'warn') + ' show';
+    g.innerHTML = '<div class="fw-msg">' + t(ok ? 'ssh_ok_msg' : 'ssh_pid_msg').replace('{host}', esc(host)) + '</div>' +
       '<button type="button" class="btn btn-g" onclick="continueFromSsh()">' + t('fw_continue') + '</button>';
   } else {
     g.className = 'fw-gate warn show';
@@ -1619,23 +1623,31 @@ document.getElementById('btnAccess').addEventListener('click', function() {
      (persistent, writable) and launches dropbear with explicit -r/-d key paths.
      A bare "dropbear -R" fails on units whose /etc/dropbear is missing, because
      the rootfs is read-only and the key cannot be generated/stored there.
-     dropbear listens on tcp/22, so a live pid means SSH is reachable; pidof is
-     reliable on BusyBox, unlike netstat. We also report the :22 listen count for
-     the log, but the OK decision rests on the pid so a missing netstat can't give
-     a false failure. */
+     A live dropbear pid is necessary but not sufficient: on some firmware it
+     runs without listening on tcp/22 reachable from the LAN. So the decision is:
+     pid alive AND a :22 listener (netstat, or ss as fallback) -> OK; pid alive
+     but no network tool to check -> ACCESS_PID (started, port unverified, do not
+     claim it); pid alive and a tool that shows no :22 -> FAIL. pidof is reliable
+     on BusyBox. */
   var cmd = 'pidof dropbear >/dev/null 2>&1 || /etc/rc.ssh >/dev/null 2>&1; sleep 1; ' +
-    "P=$(netstat -ltn 2>/dev/null | grep -cE '[:.]22[[:space:]]'); " +
+    "NST=$(netstat -ltn 2>/dev/null); [ -n \"$NST\" ] || NST=$(ss -ltn 2>/dev/null); " +
+    "P=$(printf '%s\\n' \"$NST\" | grep -cE '[:.]22[[:space:]]'); " +
     "DIP=$(ifconfig 2>/dev/null | sed -n 's/.*inet addr:\\([0-9.]*\\).*/\\1/p' | grep -v '^127\\.' | head -1); " +
     "[ -n \"$DIP\" ] || DIP=$(ip -4 -o addr 2>/dev/null | sed -n 's#.*inet \\([0-9.]*\\)/.*#\\1#p' | grep -v '^127\\.' | head -1); " +
-    'if pidof dropbear >/dev/null 2>&1; then echo "ACCESS_OK listen22=$P ip=$DIP"; else echo ACCESS_FAIL; fi';
+    'if pidof dropbear >/dev/null 2>&1; then ' +
+      'if [ "$P" -gt 0 ]; then echo "ACCESS_OK listen22=$P ip=$DIP"; ' +
+      'elif [ -z "$NST" ]; then echo "ACCESS_PID ip=$DIP"; ' +
+      'else echo "ACCESS_FAIL listen22=0 ip=$DIP"; fi; ' +
+    'else echo ACCESS_FAIL; fi';
   disableActions(); log(t('log_ssh_start'), 'info');
   sendRawBle('cmd=X;' + cmd + ' #').then(function(result) {
     showResult('resultAccess', result);
     var ok = result.indexOf('ACCESS_OK') >= 0;
+    var pidOnly = result.indexOf('ACCESS_PID') >= 0;
     var ipm = result.match(/ip=([0-9]{1,3}(?:\.[0-9]{1,3}){3})/);
     if (ipm && ipm[1]) deviceIp = ipm[1];
-    log(ok ? t('log_ssh_ok') : t('log_ssh_fail') + ' ' + result.slice(0, 80), ok ? 'info' : 'warn');
-    showSshGate(ok);
+    log(ok ? t('log_ssh_ok') : (pidOnly ? t('log_ssh_pid') : t('log_ssh_fail') + ' ' + result.slice(0, 80)), ok || pidOnly ? 'info' : 'warn');
+    showSshGate(ok, pidOnly);
     enableActions();
   }).catch(function(err) { log('Error: ' + err.message, 'err'); enableActions(); });
 });
