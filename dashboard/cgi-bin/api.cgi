@@ -1140,6 +1140,7 @@ case "$action" in
             : > /mnt/ffs/etc/opencca-lan-enabled 2>/dev/null
             _out=$(sh /mnt/ffs/sbin/opencca_lan_snat.sh apply 2>&1)
             if sh /mnt/ffs/sbin/opencca_lan_snat.sh status 2>/dev/null | grep -q '^snat=on'; then
+                sh /mnt/ffs/sbin/opencca_lan_snat.sh web
                 sync; backup_refresh_async
                 json_reply '200 OK' true 'LAN access enabled.'
             else
