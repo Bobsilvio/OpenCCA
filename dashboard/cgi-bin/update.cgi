@@ -21,11 +21,16 @@ case "$REQUEST_METHOD" in
    *) json '400 Bad Request' false 'Vista non valida.' ;;
   esac ;;
  POST)
-  # Refuse cross-site POSTs (CSRF): browsers send Origin / Sec-Fetch-Site.
-  CROSS=
-  case "${HTTP_SEC_FETCH_SITE:-same-origin}" in same-origin|none) ;; *) CROSS=1 ;; esac
-  case "${HTTP_ORIGIN:-}" in ''|"http://$HTTP_HOST"|"https://$HTTP_HOST") ;; *) CROSS=1 ;; esac
-  [ -z "$CROSS" ] || json '403 Forbidden' false 'Richiesta da un altro sito rifiutata.'
+  # Same-origin guard (CSRF). Old BusyBox httpd (<=1.21) drops Origin and
+  # Sec-Fetch-Site but forwards Host and Referer; newer versions forward all.
+  # Trust the first signal present; refuse when none can be verified.
+  if [ -n "${HTTP_ORIGIN:-}" ]; then
+    case "$HTTP_ORIGIN" in "http://$HTTP_HOST"|"https://$HTTP_HOST") ;; *) json '403 Forbidden' false 'Cross-site request refused.' ;; esac
+  elif [ -n "${HTTP_SEC_FETCH_SITE:-}" ]; then
+    case "$HTTP_SEC_FETCH_SITE" in same-origin|none) ;; *) json '403 Forbidden' false 'Cross-site request refused.' ;; esac
+  else
+    case "${HTTP_REFERER:-}" in "http://$HTTP_HOST"|"https://$HTTP_HOST"|"http://$HTTP_HOST/"*|"https://$HTTP_HOST/"*) ;; *) json '403 Forbidden' false 'Cross-site request refused.' ;; esac
+  fi
   case "$CONTENT_LENGTH" in ''|*[!0-9]*) json '400 Bad Request' false 'Richiesta non valida.' ;; esac
   [ "$CONTENT_LENGTH" -gt 0 ] && [ "$CONTENT_LENGTH" -le 512 ] || json '413 Payload Too Large' false 'Richiesta troppo grande.'
   body=$(dd bs=1 count="$CONTENT_LENGTH" 2>/dev/null)

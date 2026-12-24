@@ -7,7 +7,7 @@
 # Safety rules:
 # - only usable when the panel password is set (/mnt/ffs/etc/opencca-auth),
 #   so an open panel never hands out root file access to the whole LAN;
-# - POSTs must be same-origin and carry X-Confirm: 1 (CSRF);
+# - POSTs must be same-origin (CSRF): Origin/Sec-Fetch-Site, else Referer vs Host;
 # - /proc, /sys, /dev are read-only here; "/" , top-level dirs and mount points
 #   cannot be deleted, moved or renamed;
 # - files listed in /mnt/backup/checksums.txt (stock Tigo files under /mnt/ffs)
@@ -352,10 +352,16 @@ case "$REQUEST_METHOD" in
             *) fail '400 Bad Request' badreq 'Invalid view.' ;;
         esac ;;
     POST)
-        CROSS=
-        case "${HTTP_SEC_FETCH_SITE:-same-origin}" in same-origin|none) ;; *) CROSS=1 ;; esac
-        case "${HTTP_ORIGIN:-}" in ''|"http://$HTTP_HOST"|"https://$HTTP_HOST") ;; *) CROSS=1 ;; esac
-        [ -z "$CROSS" ] && [ "${HTTP_X_CONFIRM:-}" = 1 ] || fail '403 Forbidden' cross 'Cross-site request refused.'
+        # Same-origin guard (CSRF). Old BusyBox httpd (<=1.21) drops Origin and
+        # Sec-Fetch-Site but forwards Host and Referer; newer versions forward
+        # all. Trust the first signal present; refuse when none can be verified.
+        if [ -n "${HTTP_ORIGIN:-}" ]; then
+            case "$HTTP_ORIGIN" in "http://$HTTP_HOST"|"https://$HTTP_HOST") ;; *) fail '403 Forbidden' cross 'Cross-site request refused.' ;; esac
+        elif [ -n "${HTTP_SEC_FETCH_SITE:-}" ]; then
+            case "$HTTP_SEC_FETCH_SITE" in same-origin|none) ;; *) fail '403 Forbidden' cross 'Cross-site request refused.' ;; esac
+        else
+            case "${HTTP_REFERER:-}" in "http://$HTTP_HOST"|"https://$HTTP_HOST"|"http://$HTTP_HOST/"*|"https://$HTTP_HOST/"*) ;; *) fail '403 Forbidden' cross 'Cross-site request refused.' ;; esac
+        fi
         case "$(qp action)" in
             upload) do_upload ;;
             mkdir) do_mkdir ;;

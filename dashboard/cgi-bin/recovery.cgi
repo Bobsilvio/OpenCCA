@@ -235,11 +235,16 @@ fi
 
 # --- POST actions ---
 [ "$REQUEST_METHOD" = "POST" ] || reply '405 Method Not Allowed' false 'GET or POST only.'
-# Refuse cross-site POSTs (CSRF): browsers send Origin / Sec-Fetch-Site.
-CROSS=
-case "${HTTP_SEC_FETCH_SITE:-same-origin}" in same-origin|none) ;; *) CROSS=1 ;; esac
-case "${HTTP_ORIGIN:-}" in ''|"http://$HTTP_HOST"|"https://$HTTP_HOST") ;; *) CROSS=1 ;; esac
-[ -z "$CROSS" ] || reply '403 Forbidden' false 'Richiesta da un altro sito rifiutata.'
+# Same-origin guard (CSRF). Old BusyBox httpd (<=1.21) drops Origin and
+# Sec-Fetch-Site but forwards Host and Referer; newer versions forward all.
+# Trust the first signal present; refuse when none can be verified.
+if [ -n "${HTTP_ORIGIN:-}" ]; then
+    case "$HTTP_ORIGIN" in "http://$HTTP_HOST"|"https://$HTTP_HOST") ;; *) reply '403 Forbidden' false 'Cross-site request refused.' ;; esac
+elif [ -n "${HTTP_SEC_FETCH_SITE:-}" ]; then
+    case "$HTTP_SEC_FETCH_SITE" in same-origin|none) ;; *) reply '403 Forbidden' false 'Cross-site request refused.' ;; esac
+else
+    case "${HTTP_REFERER:-}" in "http://$HTTP_HOST"|"https://$HTTP_HOST"|"http://$HTTP_HOST/"*|"https://$HTTP_HOST/"*) ;; *) reply '403 Forbidden' false 'Cross-site request refused.' ;; esac
+fi
 
 # Handle url-encoded POST
 case "$CONTENT_TYPE" in application/x-www-form-urlencoded*) ;; *) reply '415 Unsupported' false 'Bad content type.' ;; esac

@@ -884,11 +884,16 @@ POST) ;;
 *) json_reply '405 Method Not Allowed' false 'Method not allowed.' ;;
 esac
 $TEST && json_reply '403 Forbidden' false 'Not available in OpenCCA Test: nothing can be changed.'
-# Refuse cross-site POSTs (CSRF): browsers send Origin / Sec-Fetch-Site.
-CROSS=
-case "${HTTP_SEC_FETCH_SITE:-same-origin}" in same-origin|none) ;; *) CROSS=1 ;; esac
-case "${HTTP_ORIGIN:-}" in ''|"http://$HTTP_HOST"|"https://$HTTP_HOST") ;; *) CROSS=1 ;; esac
-[ -z "$CROSS" ] || json_reply '403 Forbidden' false 'Cross-site request refused.'
+# Same-origin guard (CSRF). Old BusyBox httpd (<=1.21) drops Origin and
+# Sec-Fetch-Site but forwards Host and Referer; newer versions forward all.
+# Trust the first signal present; refuse when none can be verified.
+if [ -n "${HTTP_ORIGIN:-}" ]; then
+    case "$HTTP_ORIGIN" in "http://$HTTP_HOST"|"https://$HTTP_HOST") ;; *) json_reply '403 Forbidden' false 'Cross-site request refused.' ;; esac
+elif [ -n "${HTTP_SEC_FETCH_SITE:-}" ]; then
+    case "$HTTP_SEC_FETCH_SITE" in same-origin|none) ;; *) json_reply '403 Forbidden' false 'Cross-site request refused.' ;; esac
+else
+    case "${HTTP_REFERER:-}" in "http://$HTTP_HOST"|"https://$HTTP_HOST"|"http://$HTTP_HOST/"*|"https://$HTTP_HOST/"*) ;; *) json_reply '403 Forbidden' false 'Cross-site request refused.' ;; esac
+fi
 
 # --- Binary upload: tar.gz update ---
 

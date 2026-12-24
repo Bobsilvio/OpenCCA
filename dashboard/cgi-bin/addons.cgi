@@ -447,19 +447,21 @@ case "$REQUEST_METHOD" in
         esac
         ;;
     POST)
-        # Refuse cross-site POSTs (CSRF): browsers send Origin / Sec-Fetch-Site.
-        CROSS=
-        case "${HTTP_SEC_FETCH_SITE:-same-origin}" in same-origin|none) ;; *) CROSS=1 ;; esac
-        case "${HTTP_ORIGIN:-}" in ''|"http://$HTTP_HOST"|"https://$HTTP_HOST") ;; *) CROSS=1 ;; esac
-        [ -z "$CROSS" ] || json_fail '403 Forbidden' 'Richiesta da un altro sito rifiutata.'
+        # Same-origin guard (CSRF). Old BusyBox httpd (<=1.21) drops Origin and
+        # Sec-Fetch-Site but forwards Host and Referer; newer versions forward
+        # all. Trust the first signal present; refuse when none can be verified.
+        if [ -n "${HTTP_ORIGIN:-}" ]; then
+            case "$HTTP_ORIGIN" in "http://$HTTP_HOST"|"https://$HTTP_HOST") ;; *) json_fail '403 Forbidden' 'Cross-site request refused.' ;; esac
+        elif [ -n "${HTTP_SEC_FETCH_SITE:-}" ]; then
+            case "$HTTP_SEC_FETCH_SITE" in same-origin|none) ;; *) json_fail '403 Forbidden' 'Cross-site request refused.' ;; esac
+        else
+            case "${HTTP_REFERER:-}" in "http://$HTTP_HOST"|"https://$HTTP_HOST"|"http://$HTTP_HOST/"*|"https://$HTTP_HOST/"*) ;; *) json_fail '403 Forbidden' 'Cross-site request refused.' ;; esac
+        fi
         # Read body
         BODY=""
         if [ "${CONTENT_LENGTH:-0}" -gt 0 ] 2>/dev/null && [ "${CONTENT_LENGTH:-0}" -lt 2048 ]; then
             BODY=$(head -c "$CONTENT_LENGTH")
         fi
-        # Require confirmation header (same as recovery.cgi)
-        CONFIRM="${HTTP_X_CONFIRM:-}"
-        [ "$CONFIRM" != "1" ] && json_fail '400 Bad Request' 'Header di conferma mancante.'
         LOG_ACTION=1
 
         case "${QUERY_STRING:-}" in

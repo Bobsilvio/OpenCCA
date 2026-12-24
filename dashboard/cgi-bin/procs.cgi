@@ -5,8 +5,8 @@
 #      "start" is the process start time (field 22 of /proc/PID/stat) the page
 #      saw: the kill is refused if the PID now belongs to another process.
 # Same gate as the file manager: panel password required, same-origin POSTs
-# with X-Confirm: 1. PID 1, kernel threads, the panel httpd and this CGI's own
-# chain cannot be signalled.
+# (verified via Origin/Sec-Fetch-Site, else Referer vs Host). PID 1, kernel
+# threads, the panel httpd and this CGI's own chain cannot be signalled.
 PATH=/usr/bin:/bin:/usr/sbin:/sbin:/mnt/ffs/bin:/mnt/ffs/mgmtu/bin
 LC_ALL=C; export PATH LC_ALL; umask 077; set -f
 
@@ -111,10 +111,16 @@ case "$REQUEST_METHOD" in
     GET)
         case "$(qp view)" in list) do_list ;; *) fail '400 Bad Request' badreq 'Invalid view.' ;; esac ;;
     POST)
-        CROSS=
-        case "${HTTP_SEC_FETCH_SITE:-same-origin}" in same-origin|none) ;; *) CROSS=1 ;; esac
-        case "${HTTP_ORIGIN:-}" in ''|"http://$HTTP_HOST"|"https://$HTTP_HOST") ;; *) CROSS=1 ;; esac
-        [ -z "$CROSS" ] && [ "${HTTP_X_CONFIRM:-}" = 1 ] || fail '403 Forbidden' cross 'Cross-site request refused.'
+        # Same-origin guard (CSRF). Old BusyBox httpd (<=1.21) drops Origin and
+        # Sec-Fetch-Site but forwards Host and Referer; newer versions forward
+        # all. Trust the first signal present; refuse when none can be verified.
+        if [ -n "${HTTP_ORIGIN:-}" ]; then
+            case "$HTTP_ORIGIN" in "http://$HTTP_HOST"|"https://$HTTP_HOST") ;; *) fail '403 Forbidden' cross 'Cross-site request refused.' ;; esac
+        elif [ -n "${HTTP_SEC_FETCH_SITE:-}" ]; then
+            case "$HTTP_SEC_FETCH_SITE" in same-origin|none) ;; *) fail '403 Forbidden' cross 'Cross-site request refused.' ;; esac
+        else
+            case "${HTTP_REFERER:-}" in "http://$HTTP_HOST"|"https://$HTTP_HOST"|"http://$HTTP_HOST/"*|"https://$HTTP_HOST/"*) ;; *) fail '403 Forbidden' cross 'Cross-site request refused.' ;; esac
+        fi
         case "$(qp action)" in kill) do_kill ;; *) fail '400 Bad Request' badreq 'Invalid action.' ;; esac ;;
     *) fail '405 Method Not Allowed' badreq 'Method not allowed.' ;;
 esac
