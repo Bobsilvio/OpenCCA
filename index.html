@@ -1098,7 +1098,7 @@ en: {
 };
 
 /* Page revision: bump on every change to this page (YYYY.MM.DD.N). */
-var PAGE_REV = '2026.12.22.3';
+var PAGE_REV = '2026.12.24.1';
 
 var curLang = 'it';
 
@@ -1629,27 +1629,31 @@ document.getElementById('btnAccess').addEventListener('click', function() {
      pid alive AND a :22 listener (netstat, or ss as fallback) -> OK; pid alive
      but no network tool to check -> ACCESS_PID (started, port unverified, do not
      claim it); pid alive and a tool that shows no :22 -> FAIL. pidof is reliable
-     on BusyBox. */
+     on BusyBox.
+     A BLE write is capped at 512 bytes, so the IP lookup is a second command. */
   var cmd = 'pidof dropbear >/dev/null 2>&1 || /etc/rc.ssh >/dev/null 2>&1; sleep 1; ' +
     "NST=$(netstat -ltn 2>/dev/null); [ -n \"$NST\" ] || NST=$(ss -ltn 2>/dev/null); " +
     "P=$(printf '%s\\n' \"$NST\" | grep -cE '[:.]22[[:space:]]'); " +
-    "DIP=$(ifconfig 2>/dev/null | sed -n 's/.*inet addr:\\([0-9.]*\\).*/\\1/p' | grep -v '^127\\.' | head -1); " +
-    "[ -n \"$DIP\" ] || DIP=$(ip -4 -o addr 2>/dev/null | sed -n 's#.*inet \\([0-9.]*\\)/.*#\\1#p' | grep -v '^127\\.' | head -1); " +
     'if pidof dropbear >/dev/null 2>&1; then ' +
-      'if [ "$P" -gt 0 ]; then echo "ACCESS_OK listen22=$P ip=$DIP"; ' +
-      'elif [ -z "$NST" ]; then echo "ACCESS_PID ip=$DIP"; ' +
-      'else echo "ACCESS_FAIL listen22=0 ip=$DIP"; fi; ' +
+      'if [ "$P" -gt 0 ]; then echo "ACCESS_OK listen22=$P"; ' +
+      'elif [ -z "$NST" ]; then echo ACCESS_PID; ' +
+      'else echo "ACCESS_FAIL listen22=0"; fi; ' +
     'else echo ACCESS_FAIL; fi';
+  var ipCmd = "DIP=$(ifconfig 2>/dev/null | sed -n 's/.*inet addr:\\([0-9.]*\\).*/\\1/p' | grep -v '^127\\.' | head -1); " +
+    "[ -n \"$DIP\" ] || DIP=$(ip -4 -o addr 2>/dev/null | sed -n 's#.*inet \\([0-9.]*\\)/.*#\\1#p' | grep -v '^127\\.' | head -1); " +
+    'echo "ip=$DIP"';
   disableActions(); log(t('log_ssh_start'), 'info');
   sendRawBle('cmd=X;' + cmd + ' #').then(function(result) {
     showResult('resultAccess', result);
     var ok = result.indexOf('ACCESS_OK') >= 0;
     var pidOnly = result.indexOf('ACCESS_PID') >= 0;
-    var ipm = result.match(/ip=([0-9]{1,3}(?:\.[0-9]{1,3}){3})/);
-    if (ipm && ipm[1]) deviceIp = ipm[1];
     log(ok ? t('log_ssh_ok') : (pidOnly ? t('log_ssh_pid') : t('log_ssh_fail') + ' ' + result.slice(0, 80)), ok || pidOnly ? 'info' : 'warn');
-    showSshGate(ok, pidOnly);
-    enableActions();
+    return (ok || pidOnly ? sendRawBle('cmd=X;' + ipCmd + ' #') : Promise.resolve('')).then(function(r) {
+      var ipm = (r || '').match(/ip=([0-9]{1,3}(?:\.[0-9]{1,3}){3})/);
+      if (ipm) deviceIp = ipm[1];
+      showSshGate(ok, pidOnly);
+      enableActions();
+    });
   }).catch(function(err) { log('Error: ' + err.message, 'err'); enableActions(); });
 });
 
