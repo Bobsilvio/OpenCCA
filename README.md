@@ -10,7 +10,7 @@
   <b>The original Tigo CCA firmware, with extra features added.</b><br>
   Same vendor firmware (<b>any Tigo 4.0.0 – 4.0.8</b>) — nothing removed — plus a local dashboard,
   update control and recovery tools.<br>
-  Runs on the <b>CCA2</b> and, new, on the older <b>TigoBCC</b>.<br>
+  Runs on the <b>CCA2</b> and on the older <b>TigoBCC</b>.<br>
   Your panel data on your own network, without depending on the Tigo cloud.
 </p>
 
@@ -31,18 +31,21 @@
 | Device | Hardware name | Tigo firmware | OpenCCA Test | Full install |
 |---|---|---|---|---|
 | **CCA2** (NXP i.MX6) | `CCA2_iMX6` | `4.0.0-ct` – `4.0.8-ct` | ✅ | ✅ |
-| **TigoBCC** (Atmel AT91SAM9G20) | `GESBC_9G20` | `4.0.8-nd` | ✅ confirmed on a real device | 🆕 available, not yet confirmed on a real device |
+| **TigoBCC** (Atmel AT91SAM9G20) | `GESBC_9G20` | `4.0.8-nd` | ✅ | ✅ |
 
 The installer recognizes the model and the firmware by itself, and stops if they are not supported.
 
-**If you have a TigoBCC**, start with [OpenCCA Test](#-opencca-test), which installs nothing. Before a
-full install, keep in mind that:
+**On the TigoBCC**, the full install, the system backup, updates from the dashboard, LAN access to the
+Tigo pages and MQTT with Home Assistant are confirmed on a real device. Good to know:
 
-- it has been checked only in simulation so far, and there is no uninstall procedure yet;
-- the original Tigo pages from the LAN and the Tailscale add-on are still untested on this model;
-- the processor is slower: after a restart the 7-day chart can take a few minutes to appear.
+- use release **4.0.8-ct-43 or later**: earlier ones have problems on this model that are now fixed;
+- the processor is slower: after a restart the 7-day chart can take a few minutes to appear, and MQTT
+  updates arrive about once a minute;
+- the temperature of the CCA itself is not shown yet (panel temperatures are);
+- the Tailscale add-on and a restore from the system backup have not been tried on this model yet;
+- there is no uninstall procedure for this model yet.
 
-If you try it, please tell us how it went in an [issue](https://github.com/Bobsilvio/OpenCCA/issues).
+If something does not work, please open an [issue](https://github.com/Bobsilvio/OpenCCA/issues).
 
 ## What OpenCCA does
 
@@ -172,7 +175,8 @@ Assistant) using **Home Assistant MQTT Discovery**: the entities appear in Home 
 own, with no custom integration to install. Configure it on **Options → MQTT** — broker host and
 port, username and password, topic prefix and publish interval — then pick what to publish:
 
-- **Aggregate** — five entities: PV power, energy today, panel count, best-panel power, CPU temperature.
+- **Aggregate** — five entities: PV power, energy today, panel count, best-panel power, CPU temperature
+  (not on the TigoBCC yet).
 - **Aggregate + per-panel** — the above plus power, voltage and temperature for every optimizer.
 
 It uses plain MQTT (port 1883), so the broker password travels unencrypted: use it only on a trusted
@@ -255,8 +259,8 @@ Read this before exposing anything.
 ## Known limitations
 
 - Runs on a **CCA2** (i.MX6) with base firmware **4.0.0 – 4.0.8** (verified on 4.0.0, 4.0.1 and 4.0.8; the bases in between are bracketed by those).
-- Support for the older **TigoBCC** with firmware **4.0.8-nd** is new: see
-  [Supported devices](#supported-devices) for what has been tried and what has not.
+- Runs on the older **TigoBCC** with firmware **4.0.8-nd** only; see
+  [Supported devices](#supported-devices) for what differs on this model.
 - Ports 80, 8080 and 8088 are plain HTTP; the manual dashboard upload and the recovery page have no
   signature check (use them on a trusted network only).
 - Add-on downloads are not signed yet.
