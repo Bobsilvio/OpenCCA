@@ -41,7 +41,7 @@ Tigo pages and MQTT with Home Assistant are confirmed on a real device. Good to 
 - use release **4.0.8-ct-43 or later**: earlier ones have problems on this model that are now fixed;
 - the processor is slower: after a restart the 7-day chart can take a few minutes to appear, and MQTT
   updates arrive about once a minute;
-- the temperature of the CCA itself is not shown yet (panel temperatures are);
+- the temperature of the CCA itself is shown from release **4.0.8-ct-44**;
 - the Tailscale add-on and a restore from the system backup have not been tried on this model yet;
 - there is no uninstall procedure for this model yet.
 
@@ -176,7 +176,7 @@ own, with no custom integration to install. Configure it on **Options → MQTT**
 port, username and password, topic prefix and publish interval — then pick what to publish:
 
 - **Aggregate** — five entities: PV power, energy today, panel count, best-panel power, CPU temperature
-  (not on the TigoBCC yet).
+  (on the TigoBCC, from release 4.0.8-ct-44).
 - **Aggregate + per-panel** — the above plus power, voltage and temperature for every optimizer.
 
 It uses plain MQTT (port 1883), so the broker password travels unencrypted: use it only on a trusted
