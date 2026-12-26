@@ -345,8 +345,16 @@ GET)
         UP=$(awk '{d=int($1/86400);h=int(($1%86400)/3600);m=int(($1%3600)/60);if(d>0)printf "%dd %dh %dm",d,h,m;else if(h>0)printf "%dh %dm",h,m;else printf "%dm",m}' /proc/uptime)
         CLOCK=$(date -u '+%Y-%m-%d %H:%M:%S UTC')
 
-        TEMP=$(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null)
-        [ -n "$TEMP" ] && TEMP=$((TEMP / 1000)) || TEMP=""
+        # CCA temperature in whole degrees. The CCA2 has a thermal zone (1/1000 C), the
+        # TigoBCC an ADC channel (1/10 C); the model without Wi-Fi has no sensor.
+        cpu_temp() {
+            t=$(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null)
+            case "${t#-}" in ''|*[!0-9]*) ;; *) echo $((t / 1000)); return ;; esac
+            t=$(cat /sys/devices/ahb.0/apb.1/f804c000.adc/iio:device0/in_voltage0_raw 2>/dev/null)
+            case "${t#-}" in ''|*[!0-9]*) return ;; esac
+            [ "$(/mnt/ffs/bin/gpioaction --id 2>/dev/null)" = CCANOWIFI ] || echo $((t / 10))
+        }
+        TEMP=$(cpu_temp)
 
         MEM_TOT=$(awk '/MemTotal/{printf "%.0f",$2/1024}' /proc/meminfo)
         MEM_FREE=$(awk '/MemAvailable/{printf "%.0f",$2/1024}' /proc/meminfo 2>/dev/null)

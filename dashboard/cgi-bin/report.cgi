@@ -95,8 +95,17 @@ report() {
     echo "Clock (UTC):    $(date -u '+%Y-%m-%d %H:%M:%S')"
     echo "Uptime:         $(awk '{printf "%d d %d h %d min", $1/86400, ($1%86400)/3600, ($1%3600)/60}' /proc/uptime)"
     echo "Load:           $(cut -d' ' -f1-3 /proc/loadavg)"
-    T=$(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null)
-    echo "CPU temp:       ${T:+$((T / 1000)) C}"
+    # CCA temperature in whole degrees. The CCA2 has a thermal zone (1/1000 C), the
+    # TigoBCC an ADC channel (1/10 C); the model without Wi-Fi has no sensor.
+    cpu_temp() {
+        t=$(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null)
+        case "${t#-}" in ''|*[!0-9]*) ;; *) echo $((t / 1000)); return ;; esac
+        t=$(cat /sys/devices/ahb.0/apb.1/f804c000.adc/iio:device0/in_voltage0_raw 2>/dev/null)
+        case "${t#-}" in ''|*[!0-9]*) return ;; esac
+        [ "$(/mnt/ffs/bin/gpioaction --id 2>/dev/null)" = CCANOWIFI ] || echo $((t / 10))
+    }
+    T=$(cpu_temp)
+    echo "CPU temp:       ${T:+$T C}"
     grep -E '^(MemTotal|MemFree|MemAvailable|Cached)' /proc/meminfo
 
     section Storage
