@@ -1,0 +1,332 @@
+#!/bin/sh
+# OpenCCA -> MQTT publisher. Publishes live plant data to an MQTT broker with
+# Home Assistant MQTT Discovery. Pure shell: nc for the transport, no extra binary.
+# Ships disabled; enable from the Advanced page once a broker is configured.
+#
+# WARNING: plain MQTT (port 1883) only. The broker password travels unencrypted.
+# Use it on a trusted LAN. Config lives in /mnt/ffs/etc/opencca-mqtt.conf.
+#
+# Panel DAQ files are the primary source. If they are missing, PV power and
+# energy today come from the inverter Modbus CSV. When that CSV exists, the
+# inverter, grid, load, frequency and battery fields are published as well.
+
+CONF=/mnt/ffs/etc/opencca-mqtt.conf
+DAQDIR=/mnt/ffs/data/daqs
+AVGDIR=/mnt/ffs/data/daqs_avg
+MODBUS_INI=/mnt/ffs/mgmtu/conf/modbus.ini
+PIDF=/tmp/opencca-mqtt.pid
+LOG=/tmp/opencca-mqtt.log
+SEEN=/tmp/opencca-mqtt.seen     # last time each panel produced (RAM: refreshed all day)
+SYSCFG=/mnt/ffs/mgmtu/conf/sysconfig.xml
+DISC_EVERY=600                  # discovery is retained: resend it only this often (s)
+PATH=/usr/bin:/bin:/usr/sbin:/sbin:/mnt/ffs/bin; export PATH
+set -f
+SELF=$(readlink -f "$0" 2>/dev/null); [ -n "$SELF" ] || SELF=$0
+
+# ---- config (parsed literally, never sourced) -----------------------------
+getcfg() { sed -n "s/^$1=//p" "$CONF" 2>/dev/null | head -1; }
+load_conf() {
+  MQTT_BROKER=$(getcfg MQTT_BROKER)
+  MQTT_PORT=$(getcfg MQTT_PORT);     [ -n "$MQTT_PORT" ] || MQTT_PORT=1883
+  MQTT_USER=$(getcfg MQTT_USER)
+  MQTT_PASS=$(getcfg MQTT_PASS)
+  MQTT_PREFIX=$(getcfg MQTT_PREFIX); [ -n "$MQTT_PREFIX" ] || MQTT_PREFIX=opencca
+  MQTT_INTERVAL=$(getcfg MQTT_INTERVAL); [ -n "$MQTT_INTERVAL" ] || MQTT_INTERVAL=30
+  MQTT_MODE=$(getcfg MQTT_MODE);     [ -n "$MQTT_MODE" ] || MQTT_MODE=agg
+  SERIAL=$(hostname 2>/dev/null | tr -cd 'A-Za-z0-9'); [ -n "$SERIAL" ] || SERIAL=cca
+  ST_TOPIC="$MQTT_PREFIX/$SERIAL/state"
+  HA_PREFIX=homeassistant
+  DEV_ID="opencca_$SERIAL"
+  CLIENT="opencca-$SERIAL-$$"
+}
+
+# ---- MQTT 3.1.1 framing (QoS0, publish-only) ------------------------------
+# Byte length of a string. MUST NOT use ${#s}: busybox ash is built with Unicode
+# support and counts ${#s} in CHARACTERS regardless of the locale (verified on the
+# device: LC_ALL=C does NOT change it). A multi-byte byte (the degree sign, an
+# accented panel label, a non-ASCII broker password) would then make the MQTT
+# remaining-length one or more bytes too short and desync the stream — the broker
+# drops the packet as "malformed". wc -c always counts bytes.
+blen() { printf %s "$1" | wc -c | tr -d ' '; }
+_b()   { printf "$(printf '\\%03o' "$1")"; }
+_u16() { _b $(( ($1 / 256) % 256 )); _b $(( $1 % 256 )); }
+_rl()  { n=$1; while :; do d=$(( n % 128 )); n=$(( n / 128 )); [ "$n" -gt 0 ] && d=$(( d | 128 )); _b "$d"; [ "$n" -gt 0 ] || break; done; }
+_str() { _u16 "$(blen "$1")"; printf '%s' "$1"; }
+emit_connect() {
+  cid=$1; user=$2; pass=$3; flags=2; plen=$(( 2 + $(blen "$cid") ))
+  [ -n "$user" ] && { flags=$(( flags | 128 )); plen=$(( plen + 2 + $(blen "$user") )); }
+  [ -n "$pass" ] && { flags=$(( flags | 64  )); plen=$(( plen + 2 + $(blen "$pass") )); }
+  rem=$(( 10 + plen )); _b 16; _rl $rem
+  _u16 4; printf 'MQTT'; _b 4; _b $flags; _u16 60
+  _str "$cid"; [ -n "$user" ] && _str "$user"; [ -n "$pass" ] && _str "$pass"
+}
+emit_publish() { _h=48; [ "${3:-0}" = 1 ] && _h=49; tl=$(blen "$1"); pl=$(blen "$2"); rem=$(( 2 + tl + pl )); _b $_h; _rl $rem; _u16 "$tl"; printf '%s' "$1"; printf '%s' "$2"; }
+emit_disconnect() { _b 224; _b 0; }
+
+json_esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+
+# ---- data --------------------------------------------------------------
+# CCA temperature in whole degrees. The CCA2 has a thermal zone (1/1000 C), the
+# TigoBCC an ADC channel (1/10 C); the model without Wi-Fi has no sensor.
+cpu_temp() {
+  t=$(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null)
+  case "${t#-}" in ''|*[!0-9]*) ;; *) echo $((t / 1000)); return ;; esac
+  t=$(cat /sys/devices/ahb.0/apb.1/f804c000.adc/iio:device0/in_voltage0_raw 2>/dev/null)
+  case "${t#-}" in ''|*[!0-9]*) return ;; esac
+  [ "$(/mnt/ffs/bin/gpioaction --id 2>/dev/null)" = CCANOWIFI ] || echo $((t / 10))
+}
+today_wh() {
+  d=$(date +%Y-%m-%d 2>/dev/null); [ -n "$d" ] || return
+  set +f
+  awk -F',' -v today="$d" '
+    FNR==1{npc=0;for(i=1;i<=NF;i++)if($i~/_Pin$/)pci[++npc]=i;next}
+    {dd=substr($1,1,10);gsub(/\//,"-",dd);if(dd!=today)next;t=0;for(p=1;p<=npc;p++){v=$(pci[p])+0;if(v>0)t+=v};sum+=t}
+    END{printf "%d",int(sum/60)}
+  ' "$AVGDIR"/*.csv 2>/dev/null
+  set -f
+}
+# Last minute each panel produced (Pin >= 5 W): "<label> YYYY-MM-DD HH:MM".
+# Same rule as api.cgi, but kept in /tmp so the worker does not wear the flash.
+refresh_seen() {
+  age=999
+  [ -f "$SEEN" ] && age=$(( $(date +%s) - $(date -r "$SEEN" +%s 2>/dev/null || echo 0) ))
+  [ "$age" -ge 300 ] || return 0
+  set +f
+  awk -F',' '
+    FNR==1{split("",pc);for(i=1;i<=NF;i++)if($i~/_Pin$/){n=$i;sub(/_Pin$/,"",n);sub(/^LMU_/,"",n);pc[i]=n};next}
+    {for(i in pc)if(($i+0)>=5)last[pc[i]]=$1}
+    END{for(n in last){d=last[n];gsub(/\//,"-",d);print n " " substr(d,1,16)}}
+  ' "$AVGDIR"/*.csv 2>/dev/null > "$SEEN.tmp" && mv "$SEEN.tmp" "$SEEN"
+  set -f
+  [ -f "$SEEN" ] || : > "$SEEN"
+}
+# Emits:  TOTAL <sum> <count> <best>
+#         PANEL <key> <label>          one per panel, reporting or not
+#         PJSON "key":{...},...        state of every panel
+# The CCA drops an optimizer from the CSV once it stops answering, so panels are
+# also taken from the site layout: a dead one is published as offline instead of
+# vanishing. As in the dashboard, "fault" means silent for 20 h longer than the
+# rest of the array, so panels asleep at night are offline but not faulty.
+read_daq() {
+  set +f; LATEST=$(ls "$DAQDIR"/daqs.*.csv 2>/dev/null | tail -1); set -f
+  [ -n "$LATEST" ] || return
+  refresh_seen
+  cfg=$SYSCFG; [ -f "$cfg" ] || cfg=/dev/null
+  awk -F',' -v SEENF="$SEEN" -v CFGF="$cfg" '
+    # minutes since a fixed day, from "YYYY-MM-DD HH:MM" (no mktime needed)
+    function mins(v, y,m,d){
+      y=substr(v,1,4)+0;m=substr(v,6,2)+0;d=substr(v,9,2)+0
+      if(m<3){y--;m+=12}
+      return (365*y+int(y/4)-int(y/100)+int(y/400)+int((153*(m-3)+2)/5)+d)*1440+substr(v,12,2)*60+substr(v,15,2)
+    }
+    function panel(name,rep,pw,vv,tt, key,on,ft,late,vals,sep){
+      key=name;gsub(/[^A-Za-z0-9]/,"_",key)
+      late=0;if(newest>0&&(!(name in seen)||newest-mins(seen[name])>1200))late=1
+      on=rep;if(rep&&pw<1&&late)on=0
+      ft=0;if(!on&&late)ft=1
+      vals="\"power\":null,\"vin\":null,\"temp\":null"
+      if(on)vals="\"power\":" pw ",\"vin\":" vv ",\"temp\":" tt
+      ls="null";if(name in seen)ls="\"" seen[name] "\""
+      sep="";if(pj!="")sep=","
+      pj=pj sep "\"" key "\":{" vals ",\"online\":" on ",\"fault\":" ft ",\"last_seen\":" ls "}"
+      printf "PANEL %s %s\n",key,name
+    }
+    FILENAME==SEENF{k=$0;sub(/ [^ ]* [^ ]*$/,"",k);v=substr($0,length(k)+2);seen[k]=v;t=mins(v);if(t>newest)newest=t;next}
+    FILENAME==CFGF{
+      if($0~/<Module /&&match($0,/Data="[^"]*"/)){
+        lb=substr($0,RSTART+6,RLENGTH-7);sub(/^LMU_/,"",lb)
+        if(lb!=""&&!(lb in cfgd)){cfgd[lb]=1;corder[++nc]=lb}
+      }
+      next
+    }
+    FNR==1{for(i=1;i<=NF;i++){h[i]=$i;if($i~/_Pin$/)pin[++np]=i;if($i~/_Vin$/)vin[$i]=i;if($i~/_Temp$/)temp[$i]=i}next}
+    {for(i=1;i<=NF;i++)L[i]=$i}
+    END{sum=0;best=0;cnt=0;pj=""
+      for(p=1;p<=np;p++){pi=pin[p];name=h[pi];sub(/_Pin$/,"",name);sub(/^LMU_/,"",name);
+        base="LMU_" name;vi=vin[base "_Vin"]+0;ti=temp[base "_Temp"]+0;
+        pw=L[pi]+0;vv=0;if(vi)vv=L[vi]+0;tt=0;if(ti)tt=L[ti]+0;
+        cnt++;sum+=pw;if(pw>best)best=pw;
+        done[name]=1;panel(name,1,pw,vv,tt)}
+      for(c=1;c<=nc;c++)if(!(corder[c] in done))panel(corder[c],0,0,0,0)
+      printf "PJSON %s\n",pj
+      printf "TOTAL %s %s %s\n",sum,cnt,best}
+  ' "$SEEN" "$cfg" "$LATEST"
+}
+# Inverter folder from modbus.ini, same rule as api.cgi: Variables=Tigo*.
+find_inv_dir() {
+  INVDIR=
+  if [ -f "$MODBUS_INI" ]; then
+    INVDIR=$(awk '
+      function flush() {
+        if (path ~ /^\/mnt\/ffs\/data\/modbus\/[A-Za-z0-9_.-]+$/ && vars ~ /^Tigo/ && !found) {
+          print path; found=1
+        }
+        path=vars=""
+      }
+      { sub(/\r$/, "") }
+      /^\[/ { flush() }
+      /^DataPath=/ { path=substr($0,10) }
+      /^Variables=/ { vars=substr($0,11) }
+      END { flush() }
+    ' "$MODBUS_INI")
+  fi
+  [ -n "$INVDIR" ] || INVDIR=/mnt/ffs/data/modbus/TigoEI
+}
+# Latest inverter Modbus row. Used when the plant has no panel DAQ files, and
+# also published beside panel totals when both sources exist.
+# Emits: POWER <W>
+#        ENERGY <kWh today>
+#        FIELD <name> <value>
+read_inv() {
+  find_inv_dir
+  set +f; LATEST=$(ls "$INVDIR"/MODBUS.*.csv 2>/dev/null | tail -1); set -f
+  [ -n "$LATEST" ] || return
+  { head -n 1 "$LATEST"; tail -n 1 "$LATEST"; } | awk -F',' '
+    function num(name) { return (name in h) ? $(h[name])+0 : "" }
+    function field(name, key) { if (name in h) printf "FIELD %s %s\n", key, $(h[name])+0 }
+    NR==1 { for (i=1;i<=NF;i++) h[$i]=i; next }
+    {
+      pw=""
+      if ("PV_PowerTotal" in h) pw=num("PV_PowerTotal")
+      else {
+        pw=0; any=0
+        for (i=1;i<=4;i++) if (("PV_Power" i) in h) { pw+=num("PV_Power" i); any=1 }
+        if (!any && ("Inv_Power" in h)) pw=num("Inv_Power")
+      }
+      printf "POWER %s\n", pw+0
+      if ("Epv_today" in h) printf "ENERGY %s\n", num("Epv_today")
+      else printf "ENERGY 0\n"
+      field("Inv_Power","inv_power")
+      field("PV_Power1","pv1")
+      field("PV_Power2","pv2")
+      field("Grid_ImportPower","grid")
+      field("Grid_ExportPower","grid_export")
+      field("Home_LoadPower","load")
+      field("Grid_Frequency","freq")
+      field("Inv_Temp","inv_temp")
+      field("Epv_total","energy_total")
+      field("Bat1_SOC","bat_soc")
+      field("Bat1_ChargePower","bat_power")
+    }
+  '
+}
+inv_field() { printf '%s\n' "$INV" | awk -v k="$1" '$1=="FIELD" && $2==k { print $3; exit }'; }
+
+# disc <object_suffix> <name> <unit> <device_class> <value_template>
+disc() {
+  obj="${DEV_ID}_$1"; topic="$HA_PREFIX/sensor/$obj/config"
+  dc=""; [ -n "$4" ] && dc="\"device_class\":\"$4\","
+  un=""; [ -n "$3" ] && un="\"unit_of_measurement\":\"$3\","
+  cfg="{\"name\":\"$(json_esc "$2")\",\"state_topic\":\"$ST_TOPIC\",$un$dc\"state_class\":\"measurement\",\"value_template\":\"$5\",\"unique_id\":\"$obj\",\"device\":{\"identifiers\":[\"$DEV_ID\"],\"name\":\"OpenCCA $SERIAL\",\"manufacturer\":\"Tigo\",\"model\":\"CCA2\"}}"
+  emit_publish "$topic" "$cfg" 1
+}
+# discp <component> <key> <suffix> <label> <extra JSON fields, each ending in ","> <field template>
+# One entity of a panel. Measurements go unavailable while the panel is offline;
+# "fault" and "last_seen" stay readable, they are what tells why.
+discp() {
+  obj="${DEV_ID}_p_$2_$3"
+  av=""
+  case "$3" in fault|last_seen) ;; *) av="\"availability_topic\":\"$ST_TOPIC\",\"availability_template\":\"{{ 'online' if value_json.p.$2.online else 'offline' }}\"," ;; esac
+  emit_publish "$HA_PREFIX/$1/$obj/config" "{\"name\":\"$(json_esc "$4")\",\"state_topic\":\"$ST_TOPIC\",$av$5\"value_template\":\"$6\",\"unique_id\":\"$obj\",\"device\":{\"identifiers\":[\"$DEV_ID\"],\"name\":\"OpenCCA $SERIAL\",\"manufacturer\":\"Tigo\",\"model\":\"CCA2\"}}" 1
+}
+
+publish_session() {
+  temp=$(cpu_temp)
+  DAQ=$(read_daq)
+  tot=$(printf '%s\n' "$DAQ" | awk '$1=="TOTAL"{print $2" "$3" "$4}')
+  sum=$(echo $tot | cut -d' ' -f1); cnt=$(echo $tot | cut -d' ' -f2); best=$(echo $tot | cut -d' ' -f3)
+  INV=$(read_inv)
+  if [ -z "$sum" ]; then
+    [ -n "$INV" ] || return 1
+    sum=$(printf '%s\n' "$INV" | awk '$1=="POWER"{print $2; exit}')
+    cnt=0; best=0
+    kwh=$(printf '%s\n' "$INV" | awk '$1=="ENERGY"{printf "%.2f", $2+0; exit}')
+  else
+    wh=$(today_wh)
+    kwh=$(awk -v w="${wh:-0}" 'BEGIN{printf "%.2f", w/1000}')
+  fi
+  [ -n "$sum" ] || return 1
+  [ -n "$kwh" ] || kwh=0.00
+
+  state="{\"power\":${sum:-0},\"panels\":${cnt:-0},\"best\":${best:-0},\"energy\":$kwh"
+  [ -n "$temp" ] && state="$state,\"temp\":$temp"
+  if [ -n "$INV" ]; then
+    for key in inv_power pv1 pv2 grid grid_export load freq inv_temp energy_total bat_soc bat_power; do
+      val=$(inv_field "$key")
+      [ -n "$val" ] && state="$state,\"$key\":$val"
+    done
+  fi
+  if [ "$MQTT_MODE" = "full" ]; then
+    pj=$(printf '%s\n' "$DAQ" | sed -n 's/^PJSON //p')
+    state="$state,\"p\":{$pj}"
+  fi
+  state="$state}"
+
+  # Discovery: at start, every DISC_EVERY seconds, when the panel list changes,
+  # and again after a session the broker did not take.
+  now=$(date +%s); plist=$(printf '%s\n' "$DAQ" | grep '^PANEL ')
+  [ -n "$INV" ] && plist="$plist
+INV"
+  disco=0
+  [ $(( now - ${DISC_AT:-0} )) -ge "$DISC_EVERY" ] || [ $(( now - ${DISC_AT:-0} )) -lt 0 ] || [ "$plist" != "$DISC_LIST" ] && disco=1
+
+  {
+    emit_connect "$CLIENT" "$MQTT_USER" "$MQTT_PASS"
+    if [ "$disco" = 1 ]; then
+    disc power  "PV power"        W   power       "{{ value_json.power }}"
+    disc energy "Energy today"    kWh energy      "{{ value_json.energy }}"
+    disc panels "Panels"          ""  ""          "{{ value_json.panels }}"
+    disc best   "Best panel"      W   power       "{{ value_json.best }}"
+    [ -n "$temp" ] && disc temp "CPU temperature" "\u00b0C" temperature "{{ value_json.temp }}"
+    if [ -n "$INV" ]; then
+      disc inv_power "Inverter power" W power "{{ value_json.inv_power }}"
+      disc pv1 "PV string 1" W power "{{ value_json.pv1 }}"
+      disc pv2 "PV string 2" W power "{{ value_json.pv2 }}"
+      disc grid "Grid power" W power "{{ value_json.grid }}"
+      disc grid_export "Grid export" W power "{{ value_json.grid_export }}"
+      disc load "Home load" W power "{{ value_json.load }}"
+      disc freq "Grid frequency" Hz "" "{{ value_json.freq }}"
+      disc inv_temp "Inverter temperature" "\u00b0C" temperature "{{ value_json.inv_temp }}"
+      disc energy_total "PV energy total" kWh energy "{{ value_json.energy_total }}"
+      disc bat_soc "Battery SOC" % battery "{{ value_json.bat_soc }}"
+      disc bat_power "Battery power" W power "{{ value_json.bat_power }}"
+    fi
+    if [ "$MQTT_MODE" = "full" ]; then
+      printf '%s\n' "$plist" | while read -r tag key label; do
+        [ "$tag" = PANEL ] || continue
+        [ -n "$key" ] || continue
+        discp sensor "$key" power "$label power"   '"unit_of_measurement":"W","device_class":"power","state_class":"measurement",' "{{ value_json.p.$key.power }}"
+        discp sensor "$key" vin   "$label voltage" '"unit_of_measurement":"V","device_class":"voltage","state_class":"measurement",' "{{ value_json.p.$key.vin }}"
+        discp sensor "$key" temp  "$label temp"    '"unit_of_measurement":"\u00b0C","device_class":"temperature","state_class":"measurement",' "{{ value_json.p.$key.temp }}"
+        discp binary_sensor "$key" fault "$label fault" '"device_class":"problem",' "{{ 'ON' if value_json.p.$key.fault else 'OFF' }}"
+        discp sensor "$key" last_seen "$label last seen" '"icon":"mdi:clock-outline",' "{{ value_json.p.$key.last_seen }}"
+      done
+    fi
+    fi
+    emit_publish "$ST_TOPIC" "$state" 0
+    emit_disconnect
+  } | nc -w 4 "$MQTT_BROKER" "$MQTT_PORT" || { DISC_AT=0; return 1; }
+  [ "$disco" = 1 ] && { DISC_AT=$now; DISC_LIST=$plist; }
+  return 0
+}
+
+# ---- control ----------------------------------------------------------
+case "$1" in
+  stop|-stop|--stop)
+    [ -f "$PIDF" ] && kill "$(cat "$PIDF" 2>/dev/null)" 2>/dev/null
+    rm -f "$PIDF"; echo "MQTT stopped"; exit 0 ;;
+  _worker)
+    load_conf
+    [ -n "$MQTT_BROKER" ] || { echo "MQTT: no broker configured"; exit 0; }
+    while :; do publish_session 2>/dev/null; sleep "$MQTT_INTERVAL"; done
+    exit 0 ;;
+esac
+
+# start
+if [ -f "$PIDF" ]; then kill "$(cat "$PIDF" 2>/dev/null)" 2>/dev/null; rm -f "$PIDF"; fi
+load_conf
+[ -n "$MQTT_BROKER" ] || { echo "MQTT not configured (set a broker first)"; exit 0; }
+nohup sh "$SELF" _worker > "$LOG" 2>&1 &
+echo $! > "$PIDF"
+echo "MQTT started (broker $MQTT_BROKER:$MQTT_PORT, mode $MQTT_MODE)"
+exit 0

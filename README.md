@@ -179,6 +179,10 @@ port, username and password, topic prefix and publish interval — then pick wha
   (on the TigoBCC, from release 4.0.8-ct-44).
 - **Aggregate + per-panel** — the above plus power, voltage and temperature for every optimizer.
 
+If inverter Modbus data is present, Home Assistant also gets inverter, grid, load, frequency and
+battery sensors for the columns that exist. If the CCA has no panel DAQ files, PV power and today's
+PV energy come from that inverter file. Plants with optimizers keep the panel totals.
+
 It uses plain MQTT (port 1883), so the broker password travels unencrypted: use it only on a trusted
 LAN. It ships disabled; enable it after setting a broker.
 

@@ -106,7 +106,7 @@
 
     <section class="card" id="mqtt-card">
       <div class="card-head"><h2 data-i18n="mqtt_title">MQTT publisher</h2></div>
-      <p class="card-note" data-i18n="mqtt_help">Publishes live plant data to an MQTT broker (such as Mosquitto on Home Assistant) using Home Assistant MQTT Discovery, so entities appear automatically without any custom integration.</p>
+      <p class="card-note" data-i18n="mqtt_help">Publishes live plant data to an MQTT broker (such as Mosquitto on Home Assistant) using Home Assistant MQTT Discovery, so entities appear automatically without any custom integration. If inverter Modbus data is present, those readings are published too. If the CCA has no panel files, PV power and energy today come from the inverter.</p>
       <p class="card-note svc-status" id="mqtt-status-text" data-i18n="checking">Checking...</p>
 
       <div class="timing-grid">
